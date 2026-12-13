@@ -59,7 +59,7 @@ impl Chart {
     }
 
     /// 写回文本格式（每个和弦都写成 `和弦 : 音阶 : 拍数 : voicing`，选了的才写），能被 parse_chart 读回。
-    pub fn to_text(&self) -> String {
+    pub fn to_text(&self, book: &ScaleBook) -> String {
         let mut out = String::new();
         if !self.title.is_empty() {
             out += &format!("title: {}\n", self.title);
@@ -81,7 +81,7 @@ impl Chart {
             }
             cell += &format!(" : {}", e.beats);
             if let Some(k) = e.voicing {
-                cell += &format!(" : {}", k.key());
+                cell += &format!(" : {}", k.key_in(book));
             }
             line.push(cell);
             beats_in_line += e.beats;
@@ -233,6 +233,8 @@ pub fn parse_chart(text: &str, book: &ScaleBook) -> Result<Chart, String> {
                             return Err(at(format!("{} 不能用 voicing {p}", chord.symbol)));
                         }
                         kind = Some(k);
+                    } else if let Some(i) = book.voicing_index(p) {
+                        kind = Some(Kind::Custom(i));
                     } else {
                         let s = book.get(p).ok_or_else(|| {
                             let names: Vec<_> = book.candidates(&chord).iter().map(|s| s.name.clone()).collect();
@@ -313,9 +315,20 @@ mod tests {
         assert_eq!(c.entries[0].voicing, Some(Kind::RootlessB));
         assert_eq!(c.voicing_of(1), Kind::RootlessA);
         assert_eq!(c.entries[3].voicing, Some(Kind::Drop2));
-        let back = parse_chart(&c.to_text(), &book).unwrap();
+        let back = parse_chart(&c.to_text(&book), &book).unwrap();
         assert_eq!(back, c);
         assert!(parse_chart("C : inv3", &book).is_err()); // 三和弦没有第三转位
+    }
+
+    #[test]
+    fn custom_voicing_in_chart() {
+        let mut book = ScaleBook::default();
+        book.add_voicing("guide", "3 7 9 13").unwrap();
+        let c = parse_chart("Dm7 : guide | G7 : altered : 4 : guide | Cmaj7 |", &book).unwrap();
+        assert_eq!(c.entries[0].voicing, Some(Kind::Custom(0)));
+        assert_eq!(c.entries[1].scale.as_deref(), Some("altered"));
+        assert!(c.to_text(&book).contains("G7 : altered : 4 : guide"));
+        assert_eq!(parse_chart(&c.to_text(&book), &book).unwrap(), c);
     }
 
     #[test]
@@ -370,14 +383,14 @@ pub fn print_chart(path: &str) -> Result<(), Box<dyn std::error::Error>> {
         let others: Vec<_> = book.candidates(&e.chord).iter().map(|s| s.name.clone()).filter(|n| n != name).collect();
         println!("第 {:>4} 拍  {:<10} 音阶 {:<16} {}", e.start, e.chord.symbol, name, marks);
         println!("{:>19}可选音阶：{}", "", others.join("、"));
-        let vs: Vec<String> = crate::voicing::options(&e.chord)
+        let vs: Vec<String> = crate::voicing::options_in(&e.chord, &book)
             .into_iter()
             .map(|k| {
-                let notes: Vec<String> = crate::voicing::voice(&e.chord, scale, k, 50)
+                let notes: Vec<String> = crate::voicing::realize(&book, &e.chord, scale, k, 50)
                     .iter()
                     .map(|&n| format!("{}{}", note_name(n % 12, true), n / 12 - 1))
                     .collect();
-                format!("{} [{}]", k.label(), notes.join(" "))
+                format!("{} [{}]", k.label_in(&book), notes.join(" "))
             })
             .collect();
         println!("{:>19}voicing：{}", "", vs.join("  "));

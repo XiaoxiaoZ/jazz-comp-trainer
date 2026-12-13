@@ -229,6 +229,8 @@ const BUILTIN: &[(&str, &[u8])] = &[
 #[derive(Clone, Debug)]
 pub struct ScaleBook {
     pub scales: Vec<Scale>,
+    /// 自定义 voicing（不分和弦，按级数写）。
+    pub voicings: Vec<crate::voicing::CustomVoicing>,
 }
 
 impl Default for ScaleBook {
@@ -238,6 +240,7 @@ impl Default for ScaleBook {
                 .iter()
                 .map(|(n, s)| Scale { name: n.to_string(), steps: s.to_vec(), custom: false })
                 .collect(),
+            voicings: Vec::new(),
         }
     }
 }
@@ -296,6 +299,50 @@ impl ScaleBook {
             n += 1;
         }
         Ok(n)
+    }
+
+    /// 添加或更新一个自定义 voicing。degrees 例：`3 7 9 13`。
+    pub fn add_voicing(&mut self, name: &str, degrees: &str) -> Result<(), String> {
+        let name = name.trim();
+        if name.is_empty() || name.contains(':') || name.contains('|') || name.contains(' ') {
+            return Err("voicing 名字不能为空，也不能含空格、冒号或竖线".into());
+        }
+        if name.parse::<f64>().is_ok() || crate::voicing::Kind::from_key(name).is_some() || self.get(name).is_some() {
+            return Err(format!("{name:?} 和拍数、内置 voicing 或音阶名冲突"));
+        }
+        let degrees = crate::voicing::parse_degrees(degrees)?;
+        let v = crate::voicing::CustomVoicing { name: name.to_string(), degrees };
+        match self.voicings.iter_mut().find(|x| x.name.eq_ignore_ascii_case(name)) {
+            Some(x) => *x = v,
+            None => self.voicings.push(v),
+        }
+        Ok(())
+    }
+
+    pub fn voicing_index(&self, name: &str) -> Option<u8> {
+        self.voicings.iter().position(|v| v.name.eq_ignore_ascii_case(name)).map(|i| i as u8)
+    }
+
+    pub fn load_voicings(&mut self, text: &str) -> Result<usize, String> {
+        let mut n = 0;
+        for (i, line) in text.lines().enumerate() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let (name, deg) = line.split_once(':').ok_or(format!("第 {} 行缺少冒号", i + 1))?;
+            self.add_voicing(name, deg).map_err(|e| format!("第 {} 行：{e}", i + 1))?;
+            n += 1;
+        }
+        Ok(n)
+    }
+
+    pub fn voicings_text(&self) -> String {
+        let mut out = String::from("# 自定义 voicing：名字: 从低到高的级数\n");
+        for v in &self.voicings {
+            out += &format!("{}: {}\n", v.name, v.degrees.join(" "));
+        }
+        out
     }
 
     /// 把自定义音阶写回文本（以 C 为根的音名）。

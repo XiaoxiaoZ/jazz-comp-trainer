@@ -18,6 +18,7 @@ use crate::voicing;
 
 const DEFAULT_CHART: &str = "title: ii-V-I in C\nkey: C   tempo: 140   swing: 0.6\nDm7 : dorian : 4 | G7 : altered : 4 | Cmaj7 : lydian : 8 |\n";
 const CUSTOM_SCALES_FILE: &str = "scales.txt";
+const CUSTOM_VOICINGS_FILE: &str = "voicings.txt";
 
 const C_CHORD: Color32 = Color32::from_rgb(255, 176, 40);
 const C_TENSION: Color32 = Color32::from_rgb(110, 160, 235);
@@ -44,6 +45,8 @@ pub struct App {
     selected: usize,
     custom_name: String,
     custom_steps: [bool; 12],
+    voicing_name: String,
+    voicing_degrees: String,
     midi_ports: Vec<String>,
     midi_sel: usize,
     midi_conn: Option<midir::MidiInputConnection<()>>,
@@ -78,6 +81,12 @@ impl App {
                 Err(e) => status = format!("{CUSTOM_SCALES_FILE} 有误：{e}"),
             }
         }
+        if let Ok(t) = std::fs::read_to_string(CUSTOM_VOICINGS_FILE) {
+            match book.load_voicings(&t) {
+                Ok(n) => status += &format!("  读入 {n} 个自定义 voicing"),
+                Err(e) => status += &format!("  {CUSTOM_VOICINGS_FILE} 有误：{e}"),
+            }
+        }
         let path = path.unwrap_or_else(|| "charts/ii-V-I.txt".to_string());
         let text = std::fs::read_to_string(&path).unwrap_or_else(|_| DEFAULT_CHART.to_string());
         let chart = parse_chart(&text, &book).or_else(|_| parse_chart(DEFAULT_CHART, &book)).unwrap();
@@ -97,6 +106,8 @@ impl App {
             selected: 0,
             custom_name: String::new(),
             custom_steps: [true, false, true, false, true, false, false, true, false, true, false, false],
+            voicing_name: String::new(),
+            voicing_degrees: "3 7 9 13".into(),
             midi_ports,
             midi_sel: 0,
             midi_conn: None,
@@ -118,7 +129,7 @@ impl App {
 
     /// 界面上改了音阶/voicing/速度后，把谱写回文本框。
     fn sync_text(&mut self) {
-        self.text = self.chart.to_text();
+        self.text = self.chart.to_text(&self.book);
         self.error = None;
     }
 
@@ -284,7 +295,7 @@ impl App {
             if ui.button("保存").clicked() {
                 self.apply_text();
                 if self.error.is_none() {
-                    match std::fs::write(&self.path, self.chart.to_text()) {
+                    match std::fs::write(&self.path, self.chart.to_text(&self.book)) {
                         Ok(()) => self.status = format!("已保存到 {}", self.path),
                         Err(e) => self.status = format!("保存失败：{e}"),
                     }
@@ -342,24 +353,50 @@ impl App {
         ui.label(RichText::new("Voicing").strong());
         let cur_v = self.chart.voicing_of(i);
         let scale = self.book.get(&current).cloned();
-        for (k, kind) in voicing::options(&e.chord).into_iter().enumerate() {
+        for (k, kind) in voicing::options_in(&e.chord, &self.book).into_iter().enumerate() {
             let notes = scale
                 .as_ref()
                 .map(|s| {
-                    voicing::voice(&e.chord, s, kind, 52)
+                    voicing::realize(&self.book, &e.chord, s, kind, 52)
                         .iter()
                         .map(|&n| format!("{}{}", note_name(n % 12, true), n / 12 - 1))
                         .collect::<Vec<_>>()
                         .join(" ")
                 })
                 .unwrap_or_default();
-            let label = format!("{}{}  [{notes}]", kind.label(), if k == 0 { "（推荐）" } else { "" });
+            let label = format!("{}{}  [{notes}]", kind.label_in(&self.book), if k == 0 { "（推荐）" } else { "" });
             if ui.selectable_label(kind == cur_v, label).clicked() {
                 self.chart.entries[i].voicing = Some(kind);
                 self.sync_text();
             }
         }
         ui.add_space(12.0);
+        ui.separator();
+
+        ui.label(RichText::new("自定义 voicing（从低到高写级数）").strong());
+        ui.horizontal(|ui| {
+            ui.label("名字");
+            ui.text_edit_singleline(&mut self.voicing_name);
+        });
+        ui.horizontal(|ui| {
+            ui.label("级数");
+            ui.text_edit_singleline(&mut self.voicing_degrees);
+        });
+        ui.label(
+            RichText::new("1 3 5 7 9 11 13 按和弦和所选音阶取实际的音（G7 altered 上 9 就是 b9）；也可写死 b9 #9 #11 b13 b3 b5 #5 6 b7。例：3 7 9 13、b7 9 3 13、1 4 b7 b3 5")
+                .small()
+                .weak(),
+        );
+        if ui.button("添加 / 更新 voicing").clicked() {
+            match self.book.add_voicing(&self.voicing_name, &self.voicing_degrees) {
+                Ok(()) => {
+                    let _ = std::fs::write(CUSTOM_VOICINGS_FILE, self.book.voicings_text());
+                    self.status = format!("已保存自定义 voicing {}（{CUSTOM_VOICINGS_FILE}），所有和弦都能选", self.voicing_name.trim());
+                }
+                Err(e) => self.status = format!("不能添加：{e}"),
+            }
+        }
+        ui.add_space(8.0);
         ui.separator();
 
         ui.label(RichText::new("自定义音阶（以 C 为根）").strong());
@@ -517,7 +554,7 @@ impl App {
         let e = &self.chart.entries[idx];
         let scale_name = self.chart.scale_name(&self.book, idx).unwrap_or("");
         let Some(scale) = self.book.get(scale_name) else { return };
-        let voiced: Vec<u8> = voicing::voice(&e.chord, scale, self.chart.voicing_of(idx), 52);
+        let voiced: Vec<u8> = voicing::realize(&self.book, &e.chord, scale, self.chart.voicing_of(idx), 52);
         let held: Vec<u8> = self.held.lock().unwrap().iter().copied().collect();
         let (lo, hi) = (36u8, 84u8); // C2–C6
         let is_black = |n: u8| matches!(n % 12, 1 | 3 | 6 | 8 | 10);

@@ -1,6 +1,6 @@
 //! 和弦 voicing：给出可选的排法，由用户挑。9 度、13 度用哪个（b9/9/#9、b13/13）按所选音阶决定。
 
-use crate::theory::{Chord, Family, Scale};
+use crate::theory::{Chord, Family, Scale, ScaleBook};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -18,6 +18,79 @@ pub enum Kind {
     ShellB,
     /// Drop 2：原位密集排列把从上数第 2 个音降八度
     Drop2,
+    /// 自定义 voicing，编号指向 ScaleBook::voicings。
+    Custom(u8),
+}
+
+/// 自定义 voicing：从低到高的级数，比如 ["3","7","9","13"]。
+#[derive(Clone, Debug, PartialEq)]
+pub struct CustomVoicing {
+    pub name: String,
+    pub degrees: Vec<String>,
+}
+
+/// 级数记号 → 相对根音的半音数。1 3 5 7 9 11 13 按和弦和音阶取实际的音；带升降号的按字面。
+pub fn resolve_degree(chord: &Chord, scale: &Scale, tok: &str) -> Option<u8> {
+    let in_scale = |x: u8| scale.steps.contains(&x);
+    Some(match tok {
+        "1" | "R" | "r" => 0,
+        "3" => third(chord),
+        "5" => fifth(chord),
+        "7" => {
+            if has_seventh(chord) {
+                seventh(chord)
+            } else if chord.tones.contains(&9) {
+                9
+            } else if in_scale(11) && !in_scale(10) {
+                11
+            } else {
+                10
+            }
+        }
+        "9" => ninth(chord, scale).unwrap_or(2),
+        "11" => {
+            if in_scale(5) || !in_scale(6) {
+                5
+            } else {
+                6
+            }
+        }
+        "13" => thirteenth(chord, scale).unwrap_or(9),
+        "2" => 2,
+        "b9" | "b2" => 1,
+        "#9" => 3,
+        "b3" => 3,
+        "4" => 5,
+        "#11" | "#4" | "b5" => 6,
+        "#5" | "b13" | "b6" => 8,
+        "6" => 9,
+        "b7" => 10,
+        "maj7" | "M7" => 11,
+        _ => return None,
+    })
+}
+
+/// 检查并切分级数串。
+pub fn parse_degrees(text: &str) -> Result<Vec<String>, String> {
+    let toks: Vec<String> = text
+        .split(|c: char| c.is_whitespace() || c == ',' || c == '-')
+        .filter(|t| !t.is_empty())
+        .map(String::from)
+        .collect();
+    if toks.len() < 2 {
+        return Err("至少写两个级数".into());
+    }
+    if toks.len() > 8 {
+        return Err("最多 8 个音".into());
+    }
+    let probe = crate::theory::parse_chord("C7").unwrap();
+    let sc = Scale { name: String::new(), steps: vec![0, 2, 4, 5, 7, 9, 10], custom: false };
+    for t in &toks {
+        if resolve_degree(&probe, &sc, t).is_none() {
+            return Err(format!("不认识级数 {t:?}；可用 1 3 5 7 9 11 13，或 b9 #9 #11 b13 b3 b5 #5 6 b7 2 4"));
+        }
+    }
+    Ok(toks)
 }
 
 impl Kind {
@@ -31,6 +104,26 @@ impl Kind {
             Kind::ShellA => "shell137".into(),
             Kind::ShellB => "shell173".into(),
             Kind::Drop2 => "drop2".into(),
+            Kind::Custom(i) => format!("custom{i}"),
+        }
+    }
+
+    /// 写进谱里的名字（自定义 voicing 用它的名字）。
+    pub fn key_in(self, book: &ScaleBook) -> String {
+        match self {
+            Kind::Custom(i) => book.voicings.get(i as usize).map(|v| v.name.clone()).unwrap_or_default(),
+            k => k.key(),
+        }
+    }
+
+    pub fn label_in(self, book: &ScaleBook) -> String {
+        match self {
+            Kind::Custom(i) => book
+                .voicings
+                .get(i as usize)
+                .map(|v| format!("{}（{}）", v.name, v.degrees.join(" ")))
+                .unwrap_or_default(),
+            k => k.label(),
         }
     }
 
@@ -58,11 +151,31 @@ impl Kind {
             Kind::ShellA => "Shell 1-3-7".into(),
             Kind::ShellB => "Shell 1-7-3".into(),
             Kind::Drop2 => "Drop 2".into(),
+            Kind::Custom(i) => format!("自定义 {i}"),
         }
     }
 }
 
 /// 这个和弦能选哪些 voicing。第一个是默认（七和弦默认 Rootless A）。
+/// 内置 voicing 加上所有自定义 voicing。
+pub fn options_in(chord: &Chord, book: &ScaleBook) -> Vec<Kind> {
+    let mut v = options(chord);
+    v.extend((0..book.voicings.len()).map(|i| Kind::Custom(i as u8)));
+    v
+}
+
+/// 算出具体的音（MIDI 音高），自定义 voicing 从 book 里查。
+pub fn realize(book: &ScaleBook, chord: &Chord, scale: &Scale, kind: Kind, low: u8) -> Vec<u8> {
+    if let Kind::Custom(i) = kind {
+        if let Some(cv) = book.voicings.get(i as usize) {
+            let rel: Vec<u8> = cv.degrees.iter().filter_map(|d| resolve_degree(chord, scale, d)).collect();
+            return stack(chord.root, &rel, low);
+        }
+        return voice(chord, scale, Kind::Root, low);
+    }
+    voice(chord, scale, kind, low)
+}
+
 pub fn options(chord: &Chord) -> Vec<Kind> {
     let four = chord.tones.len() >= 4;
     let mut v = Vec::new();
@@ -144,7 +257,7 @@ pub fn voice(chord: &Chord, scale: &Scale, kind: Kind, low: u8) -> Vec<u8> {
     let five_or_13 = if dominant { thirteenth(chord, scale).unwrap_or(t5) } else { t5 };
     let close: Vec<u8> = chord.tones.clone();
     let rel: Vec<u8> = match kind {
-        Kind::Root => close.clone(),
+        Kind::Root | Kind::Custom(_) => close.clone(),
         Kind::Inversion(n) => {
             let n = (n as usize).min(close.len() - 1);
             close[n..].iter().chain(&close[..n]).copied().collect()
@@ -180,6 +293,28 @@ mod tests {
         let c = parse_chord(sym).unwrap();
         let v = voice(&c, book.get(scale).unwrap(), kind, 50);
         v.iter().map(|&n| format!("{}{}", note_name(n % 12, true), n / 12 - 1)).collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn custom_voicings() {
+        let mut book = ScaleBook::default();
+        book.add_voicing("sowhat", "1 4 b7 b3 5").unwrap();
+        book.add_voicing("guide", "3 7 9 13").unwrap();
+        let show = |sym: &str, scale: &str, name: &str| {
+            let c = parse_chord(sym).unwrap();
+            let i = book.voicings.iter().position(|v| v.name == name).unwrap();
+            realize(&book, &c, book.get(scale).unwrap(), Kind::Custom(i as u8), 50)
+                .iter()
+                .map(|&n| format!("{}{}", note_name(n % 12, true), n / 12 - 1))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(show("Dm7", "dorian", "sowhat"), "D3 G3 C4 F4 A4");
+        assert_eq!(show("G7", "altered", "guide"), "B3 F4 Ab4 Eb5");
+        assert_eq!(show("G7", "mixolydian", "guide"), "B3 F4 A4 E5");
+        assert_eq!(show("Cmaj7", "lydian", "guide"), "E3 B3 D4 A4");
+        assert!(book.add_voicing("bad", "3 x").is_err());
+        assert!(book.add_voicing("dorian", "3 7").is_err());
     }
 
     #[test]
