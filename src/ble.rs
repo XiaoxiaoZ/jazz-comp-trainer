@@ -105,10 +105,17 @@ pub async fn listen(seconds: Option<u64>) -> Result<(), Box<dyn Error>> {
     let mut labels = std::collections::HashMap::new();
     for ch in p.characteristics() {
         if ch.properties.contains(CharPropFlags::NOTIFY) || ch.properties.contains(CharPropFlags::INDICATE) {
+            if known(&ch.service_uuid) == "Generic Attribute" {
+                continue; // Service Changed 由 Windows 自己占用，订阅会被拒绝
+            }
             let label = if ch.service_uuid == BLE_MIDI_SERVICE { "MIDI" } else { "私有" };
-            p.subscribe(&ch).await?;
-            println!("已订阅 [{label}] {}", ch.uuid);
-            labels.insert(ch.uuid, label);
+            match p.subscribe(&ch).await {
+                Ok(()) => {
+                    println!("已订阅 [{label}] {}", ch.uuid);
+                    labels.insert(ch.uuid, label);
+                }
+                Err(e) => println!("订阅失败 [{label}] {}: {e}", ch.uuid),
+            }
         }
     }
 
