@@ -99,6 +99,98 @@ fn monitor(port_index: Option<usize>, seconds: Option<u64>) -> Result<(), Box<dy
     Ok(())
 }
 
+fn wait_enter(prompt: &str) -> Result<(), Box<dyn Error>> {
+    print!("{prompt}");
+    std::io::stdout().flush()?;
+    stdin().read_line(&mut String::new())?;
+    Ok(())
+}
+
+/// 往琴的 MIDI 输出口发音符，逐步观察哪种消息能点亮键灯。
+fn lights() -> Result<(), Box<dyn Error>> {
+    let output = MidiOutput::new("jazz-practice-lights")?;
+    let ports = output.ports();
+    let port = ports
+        .iter()
+        .find(|p| output.port_name(p).map_or(false, |n| n.contains("EASYPLAY")))
+        .ok_or("没找到名字含 EASYPLAY 的输出端口")?;
+    println!("输出端口: {}", output.port_name(port)?);
+    let mut out = output.connect(port, "jazz-practice-lights-out")?;
+
+    // 同时监听输入，看琴会不会回发什么
+    let mut input = MidiInput::new("jazz-practice-lights-in")?;
+    input.ignore(Ignore::TimeAndActiveSense);
+    let in_port = input
+        .ports()
+        .into_iter()
+        .find(|p| input.port_name(p).map_or(false, |n| n.contains("EASYPLAY")));
+    let _in_conn = match in_port {
+        Some(p) => Some(input.connect(
+            &p,
+            "jazz-practice-lights-in",
+            |_, msg, _| {
+                if let Some(text) = describe(msg) {
+                    println!("    <- 琴回发: {text}");
+                }
+            },
+            (),
+        )?),
+        None => None,
+    };
+
+    let mut send = |bytes: &[u8]| -> Result<(), Box<dyn Error>> {
+        out.send(bytes)?;
+        Ok(())
+    };
+    let on = |ch: u8, n: u8, v: u8| [0x90 | (ch - 1), n, v];
+    let off = |ch: u8, n: u8| [0x80 | (ch - 1), n, 0];
+    let pause = |ms| std::thread::sleep(Duration::from_millis(ms));
+
+    println!("\n每一步发出后看琴上的灯，按回车进入下一步。记下哪几步亮了、什么颜色。\n");
+
+    let held = [
+        ("1. ch16  C5 vel127", 16, &[72u8][..], 127),
+        ("2. ch1   C5 vel127", 1, &[72][..], 127),
+        ("3. ch16  C5 vel1", 16, &[72][..], 1),
+        ("4. ch16  C5 vel40", 16, &[72][..], 40),
+        ("5. ch16  C5 vel80", 16, &[72][..], 80),
+        ("6. ch16  Cmaj7 (C5 E5 G5 B5) vel127", 16, &[72, 76, 79, 83][..], 127),
+    ];
+    for (label, ch, notes, vel) in held {
+        for &n in notes {
+            send(&on(ch, n, vel))?;
+        }
+        wait_enter(&format!("{label}  —— 亮了吗？回车继续 "))?;
+        for &n in notes {
+            send(&off(ch, n))?;
+        }
+        pause(200);
+    }
+
+    println!("7. 逐个通道 1..16 发 C5，每个 1 秒：");
+    for ch in 1..=16u8 {
+        println!("   ch{ch}");
+        send(&on(ch, 72, 127))?;
+        pause(1000);
+        send(&off(ch, 72))?;
+    }
+
+    wait_enter("8. 准备扫音 MIDI 36..96（ch16），回车开始 ")?;
+    for n in 36..=96u8 {
+        println!("   {:<4} ({n})", note_name(n));
+        send(&on(16, n, 127))?;
+        pause(250);
+        send(&off(16, n))?;
+    }
+
+    // 收尾：所有通道 All Notes Off
+    for ch in 1..=16u8 {
+        send(&[0xB0 | (ch - 1), 123, 0])?;
+    }
+    println!("\n测试结束。");
+    Ok(())
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
@@ -106,6 +198,7 @@ fn main() {
             args.get(1).and_then(|s| s.parse().ok()),
             args.get(2).and_then(|s| s.parse().ok()),
         ),
+        Some("lights") => lights(),
         _ => list_ports(),
     };
     if let Err(e) = result {
