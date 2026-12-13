@@ -46,6 +46,11 @@ pub struct App {
     custom_name: String,
     custom_steps: [bool; 12],
     voicing_name: String,
+    /// 键盘上显示第几个选中的音阶 / voicing（自己挑）。
+    kb_scale: usize,
+    /// 谱文件成功读进来之后才自动保存，免得用默认谱覆盖读不进来的文件。
+    autosave: bool,
+    kb_voicing: usize,
     voicing_degrees: String,
     midi_ports: Vec<String>,
     midi_sel: usize,
@@ -89,7 +94,10 @@ impl App {
         }
         let path = path.unwrap_or_else(|| "charts/ii-V-I.txt".to_string());
         let text = std::fs::read_to_string(&path).unwrap_or_else(|_| DEFAULT_CHART.to_string());
-        let chart = parse_chart(&text, &book).or_else(|_| parse_chart(DEFAULT_CHART, &book)).unwrap();
+        let (chart, load_err) = match parse_chart(&text, &book) {
+            Ok(c) => (c, None),
+            Err(e) => (parse_chart(DEFAULT_CHART, &book).unwrap(), Some(format!("{path} 读不进来：{e}（先显示默认谱，改好后点“应用改动”）"))),
+        };
         let sf = arrange::find_soundfont().and_then(|p| audio::load_soundfont(&p).map_err(|e| e.to_string()));
         let midi_ports = list_midi_inputs();
         App {
@@ -97,7 +105,7 @@ impl App {
             chart,
             text,
             path,
-            error: None,
+            error: load_err.clone(),
             status,
             opt: Options { choruses: 4, ..Default::default() },
             looping: true,
@@ -107,6 +115,9 @@ impl App {
             custom_name: String::new(),
             custom_steps: [true, false, true, false, true, false, false, true, false, true, false, false],
             voicing_name: String::new(),
+            kb_scale: 0,
+            autosave: load_err.is_none(),
+            kb_voicing: 0,
             voicing_degrees: "3 7 9 13".into(),
             midi_ports,
             midi_sel: 0,
@@ -120,6 +131,7 @@ impl App {
             Ok(c) => {
                 self.chart = c;
                 self.error = None;
+                self.autosave = true;
                 self.selected = self.selected.min(self.chart.entries.len() - 1);
                 self.status = "和弦谱已更新".into();
             }
@@ -131,6 +143,12 @@ impl App {
     fn sync_text(&mut self) {
         self.text = self.chart.to_text(&self.book);
         self.error = None;
+        if self.autosave && !self.path.trim().is_empty() {
+            match std::fs::write(&self.path, &self.text) {
+                Ok(()) => self.status = format!("已自动保存到 {}", self.path),
+                Err(e) => self.status = format!("自动保存失败：{e}"),
+            }
+        }
     }
 
     fn play(&mut self) {
@@ -287,6 +305,7 @@ impl App {
                 match std::fs::read_to_string(&self.path) {
                     Ok(t) => {
                         self.text = t;
+                        self.autosave = false;
                         self.apply_text();
                     }
                     Err(e) => self.status = format!("打不开 {}：{e}", self.path),
@@ -338,37 +357,75 @@ impl App {
         ));
         ui.add_space(6.0);
 
-        ui.label(RichText::new("音阶").strong());
-        let current = self.chart.scale_name(&self.book, i, 0).unwrap_or("").to_string();
+        ui.label(RichText::new("音阶（可多选；①是伴奏用的）").strong());
         let cands: Vec<String> = self.book.candidates(&e.chord).iter().map(|s| s.name.clone()).collect();
+        let mut list: Vec<String> = self.chart.scales_of(&self.book, i).iter().map(|s| s.to_string()).collect();
+        let mut changed = false;
         for (k, name) in cands.iter().enumerate() {
-            let label = if k == 0 { format!("{name}（推荐）") } else { name.clone() };
-            if ui.selectable_label(*name == current, label).clicked() {
-                self.chart.entries[i].scales = vec![name.clone()];
-                self.sync_text();
-            }
+            let pos = list.iter().position(|x| x == name);
+            ui.horizontal(|ui| {
+                let mark = pos.map(|p| format!("{} ", circled(p))).unwrap_or_default();
+                let rec = if k == 0 { "（推荐）" } else { "" };
+                if ui.selectable_label(pos.is_some(), format!("{mark}{name}{rec}")).clicked() {
+                    match pos {
+                        Some(p) if list.len() > 1 => {
+                            list.remove(p);
+                        }
+                        Some(_) => {}
+                        None => list.push(name.clone()),
+                    }
+                    changed = true;
+                }
+                if let Some(p) = pos {
+                    if p > 0 && ui.small_button("设为伴奏用").clicked() {
+                        let x = list.remove(p);
+                        list.insert(0, x);
+                        changed = true;
+                    }
+                }
+            });
+        }
+        if changed {
+            self.chart.entries[i].scales = list;
+            self.sync_text();
         }
         ui.add_space(8.0);
 
-        ui.label(RichText::new("Voicing").strong());
-        let cur_v = self.chart.voicing_of(i, 0);
-        let scale = self.book.get(&current).cloned();
+        ui.label(RichText::new("Voicing（可多选；①是伴奏用的）").strong());
+        let mut vlist = self.chart.voicings_of(i);
+        let scale = self.chart.scale_name(&self.book, i, 0).and_then(|n| self.book.get(n)).cloned();
+        let mut changed = false;
         for (k, kind) in voicing::options_in(&e.chord, &self.book).into_iter().enumerate() {
             let notes = scale
                 .as_ref()
-                .map(|s| {
-                    voicing::realize(&self.book, &e.chord, s, kind, 52)
-                        .iter()
-                        .map(|&n| format!("{}{}", note_name(n % 12, true), n / 12 - 1))
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                })
+                .map(|s| notes_text(&voicing::realize(&self.book, &e.chord, s, kind, 52)))
                 .unwrap_or_default();
-            let label = format!("{}{}  [{notes}]", kind.label_in(&self.book), if k == 0 { "（推荐）" } else { "" });
-            if ui.selectable_label(kind == cur_v, label).clicked() {
-                self.chart.entries[i].voicings = vec![kind];
-                self.sync_text();
-            }
+            let pos = vlist.iter().position(|x| *x == kind);
+            ui.horizontal(|ui| {
+                let mark = pos.map(|p| format!("{} ", circled(p))).unwrap_or_default();
+                let rec = if k == 0 { "（推荐）" } else { "" };
+                if ui.selectable_label(pos.is_some(), format!("{mark}{}{rec}  [{notes}]", kind.label_in(&self.book))).clicked() {
+                    match pos {
+                        Some(p) if vlist.len() > 1 => {
+                            vlist.remove(p);
+                        }
+                        Some(_) => {}
+                        None => vlist.push(kind),
+                    }
+                    changed = true;
+                }
+                if let Some(p) = pos {
+                    if p > 0 && ui.small_button("设为伴奏用").clicked() {
+                        let x = vlist.remove(p);
+                        vlist.insert(0, x);
+                        changed = true;
+                    }
+                }
+            });
+        }
+        if changed {
+            self.chart.entries[i].voicings = vlist;
+            self.sync_text();
         }
         ui.add_space(12.0);
         ui.separator();
@@ -433,38 +490,70 @@ impl App {
         let n = self.chart.entries.len();
         let e = &self.chart.entries[show];
         let next = &self.chart.entries[(show + 1) % n];
-        let scale_name = self.chart.scale_name(&self.book, show, 0).unwrap_or("").to_string();
+        let scale_names: Vec<String> = self.chart.scales_of(&self.book, show).iter().map(|s| s.to_string()).collect();
+        let kinds = self.chart.voicings_of(show);
+        let chord = e.chord.clone();
+        let next_sym = next.chord.symbol.clone();
+        let kb_s = self.kb_scale % scale_names.len().max(1);
+        let kb_v = self.kb_voicing % kinds.len().max(1);
 
         ui.horizontal(|ui| {
-            ui.label(RichText::new(&e.chord.symbol).size(54.0).strong());
+            ui.label(RichText::new(&chord.symbol).size(54.0).strong());
             ui.add_space(16.0);
             ui.vertical(|ui| {
                 ui.add_space(8.0);
-                ui.label(RichText::new(&scale_name).size(20.0));
-                ui.label(RichText::new(format!("下一个：{}", next.chord.symbol)).size(20.0).weak());
+                ui.label(RichText::new(scale_names.join(" / ")).size(20.0));
+                ui.label(RichText::new(format!("下一个：{next_sym}")).size(20.0).weak());
             });
             ui.add_space(24.0);
             ui.label(RichText::new(info).size(18.0));
         });
-        // 当前音阶：每个音一格，上面音名、下面级数，按角色上色
-        if let Some(sc) = self.book.get(&scale_name) {
-            let spell = scale_spelling(&e.chord, sc);
+        // 选中的每个音阶一排：音名 + 级数，按角色上色；点一排，键盘就显示它
+        for (k, name) in scale_names.iter().enumerate() {
+            let Some(sc) = self.book.get(name) else { continue };
+            let spell = scale_spelling(&chord, sc);
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("{} {}", note_name(e.chord.root, true), scale_name)).size(20.0).strong());
+                let tag = if k == 0 { "  伴奏" } else { "" };
+                let title = format!("{} {} {name}{tag}", circled(k), note_name(chord.root, true));
+                if ui
+                    .add_sized([300.0, 30.0], egui::Button::selectable(k == kb_s, RichText::new(title).size(18.0)))
+                    .clicked()
+                {
+                    self.kb_scale = k;
+                }
                 ui.add_space(8.0);
-                let box_w = 58.0;
-                let (resp, painter) = ui.allocate_painter(Vec2::new(box_w * spell.len() as f32, 62.0), Sense::hover());
-                for (k, (pc, deg, rl)) in spell.iter().enumerate() {
-                    let r = Rect::from_min_size(resp.rect.min + Vec2::new(k as f32 * box_w, 0.0), Vec2::new(box_w - 4.0, 62.0));
+                let box_w = 50.0;
+                let h = 50.0;
+                let (resp, painter) = ui.allocate_painter(Vec2::new(box_w * spell.len() as f32, h), Sense::click());
+                if resp.clicked() {
+                    self.kb_scale = k;
+                }
+                for (j, (pc, deg, rl)) in spell.iter().enumerate() {
+                    let r = Rect::from_min_size(resp.rect.min + Vec2::new(j as f32 * box_w, 0.0), Vec2::new(box_w - 4.0, h));
                     let (fill, fg) = match rl {
                         Role::ChordTone => (C_CHORD, Color32::BLACK),
                         Role::Tension => (C_TENSION, Color32::BLACK),
                         Role::Avoid => (C_AVOID, Color32::WHITE),
                         Role::Outside => (Color32::from_gray(200), Color32::BLACK),
                     };
+                    let fill = if k == kb_s { fill } else { fill.gamma_multiply(0.45) };
                     painter.rect_filled(r, 6.0, fill);
-                    painter.text(Pos2::new(r.center().x, r.top() + 20.0), Align2::CENTER_CENTER, note_name(*pc, true), FontId::proportional(22.0), fg);
-                    painter.text(Pos2::new(r.center().x, r.bottom() - 15.0), Align2::CENTER_CENTER, *deg, FontId::proportional(17.0), fg);
+                    painter.text(Pos2::new(r.center().x, r.top() + 16.0), Align2::CENTER_CENTER, note_name(*pc, true), FontId::proportional(19.0), fg);
+                    painter.text(Pos2::new(r.center().x, r.bottom() - 12.0), Align2::CENTER_CENTER, *deg, FontId::proportional(15.0), fg);
+                }
+            });
+        }
+        // 选中的 voicing：点哪个，键盘黑点就显示哪个
+        if let Some(sc) = scale_names.first().and_then(|n| self.book.get(n)).cloned() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Voicing：").size(16.0));
+                for (k, kind) in kinds.iter().enumerate() {
+                    let tag = if k == 0 { " 伴奏" } else { "" };
+                    let notes = notes_text(&voicing::realize(&self.book, &chord, &sc, *kind, 52));
+                    let t = format!("{} {}{tag} [{notes}]", circled(k), kind.label_in(&self.book));
+                    if ui.selectable_label(k == kb_v, RichText::new(t).size(16.0)).clicked() {
+                        self.kb_voicing = k;
+                    }
                 }
             });
         }
@@ -515,7 +604,12 @@ impl App {
                     ink,
                 );
                 if starts_here {
-                    let sc = self.chart.scale_name(&self.book, i, 0).unwrap_or("");
+                    let all = self.chart.scales_of(&self.book, i);
+                    let sc = match all.len() {
+                        0 => String::new(),
+                        1 => all[0].to_string(),
+                        n => format!("{}（+{}）", all[0], n - 1),
+                    };
                     painter.text(
                         Pos2::new(sub.left() + 13.0, sub.bottom() - 13.0),
                         Align2::LEFT_CENTER,
@@ -552,9 +646,12 @@ impl App {
 
     fn keyboard(&self, ui: &mut egui::Ui, idx: usize) {
         let e = &self.chart.entries[idx];
-        let scale_name = self.chart.scale_name(&self.book, idx, 0).unwrap_or("");
-        let Some(scale) = self.book.get(scale_name) else { return };
-        let voiced: Vec<u8> = voicing::realize(&self.book, &e.chord, scale, self.chart.voicing_of(idx, 0), 52);
+        let names = self.chart.scales_of(&self.book, idx);
+        let Some(scale) = names.get(self.kb_scale % names.len().max(1)).and_then(|n| self.book.get(n)) else { return };
+        let acc = names.first().and_then(|n| self.book.get(n)).unwrap_or(scale);
+        let kinds = self.chart.voicings_of(idx);
+        let kind = kinds[self.kb_voicing % kinds.len()];
+        let voiced: Vec<u8> = voicing::realize(&self.book, &e.chord, acc, kind, 52);
         let held: Vec<u8> = self.held.lock().unwrap().iter().copied().collect();
         let (lo, hi) = (36u8, 84u8); // C2–C6
         let is_black = |n: u8| matches!(n % 12, 1 | 3 | 6 | 8 | 10);
@@ -681,6 +778,14 @@ impl App {
     }
 }
 
+fn circled(i: usize) -> &'static str {
+    ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"].get(i).copied().unwrap_or("·")
+}
+
+fn notes_text(notes: &[u8]) -> String {
+    notes.iter().map(|&n| format!("{}{}", note_name(n % 12, true), n / 12 - 1)).collect::<Vec<_>>().join(" ")
+}
+
 fn list_midi_inputs() -> Vec<String> {
     let Ok(input) = midir::MidiInput::new("jazz-comp-trainer-list") else { return vec![] };
     input.ports().iter().filter_map(|p| input.port_name(p).ok()).collect()
@@ -706,7 +811,9 @@ impl eframe::App for App {
         egui::Panel::right("right").resizable(true).default_size(340.0).show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| self.right_panel(ui));
         });
-        egui::CentralPanel::default_margins().show(ui, |ui| self.center(ui));
+        egui::CentralPanel::default_margins().show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| self.center(ui));
+        });
     }
 }
 

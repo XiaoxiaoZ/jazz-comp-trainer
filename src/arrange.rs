@@ -142,14 +142,14 @@ pub fn arrange(chart: &Chart, book: &ScaleBook, opt: &Options) -> (Vec<Note>, f6
             }
         }
         if let Some(feel) = opt.bass {
-            for n in bass::generate(chart, book, feel, opt.seed.wrapping_add(pass as u64), pass) {
+            for n in bass::generate(chart, book, feel, opt.seed.wrapping_add(pass as u64), 0) {
                 out.push(Note { beat: t0 + n.beat, dur: n.dur, ch: CH_BASS, key: n.note, vel: n.vel });
             }
         }
         if opt.comp {
             for (i, e) in chart.entries.iter().enumerate() {
-                let scale = chart.scale_name(book, i, pass).and_then(|s| book.get(s)).unwrap_or(&book.scales[0]);
-                let kind = chart.voicing_of(i, pass);
+                let scale = chart.scale_name(book, i, 0).and_then(|s| book.get(s)).unwrap_or(&book.scales[0]);
+                let kind = chart.voicing_of(i, 0);
                 let notes = voicing::realize(book, &e.chord, scale, kind, 52);
                 // 长和弦每小节一个节奏型
                 let mut s = 0.0;
@@ -335,7 +335,7 @@ pub fn play_cmd(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     print!(
                         "\r第{chorus}遍 第{bar:>2}小节  {:<10} {:<16} → {:<10}        ",
                         e.chord.symbol,
-                        chart.scale_name(&book, k, chorus - 1).unwrap_or(""),
+                        chart.scale_name(&book, k, 0).unwrap_or(""),
                         n.chord.symbol
                     );
                     let _ = std::io::stdout().flush();

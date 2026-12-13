@@ -202,6 +202,8 @@ fn strip_comment(line: &str) -> &str {
 }
 
 pub fn parse_chart(text: &str, book: &ScaleBook) -> Result<Chart, String> {
+    // Windows 记事本 / PowerShell 存的 UTF-8 会带 BOM
+    let text = text.trim_start_matches('\u{feff}');
     let mut chart = Chart {
         title: String::new(),
         key: 0,
@@ -375,6 +377,13 @@ mod tests {
         assert_eq!(c.voicing_of(0, 2), Kind::RootlessB);
         assert_eq!(c.scale_name(&book, 1, 5), Some("ionian"));
         assert_eq!(parse_chart(&c.to_text(&book), &book).unwrap(), c);
+    }
+
+    #[test]
+    fn bom_is_ignored() {
+        let book = ScaleBook::default();
+        let c = parse_chart("\u{feff}title: x\nkey: F\nGm7 C7 |", &book).unwrap();
+        assert_eq!((c.title.as_str(), c.key), ("x", 5));
     }
 
     #[test]
