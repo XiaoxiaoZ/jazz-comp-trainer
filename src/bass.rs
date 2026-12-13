@@ -140,13 +140,14 @@ fn passing(rng: &mut Rng, prev: u8, target: u8, root: Pc, chord_pcs: &[Pc], scal
     cands[rng.weighted(&w)].0
 }
 
-pub fn generate(chart: &Chart, book: &ScaleBook, feel: Feel, seed: u64) -> Vec<BassNote> {
+/// pass：第几遍（从 0 起），决定多选的音阶轮到哪一个。
+pub fn generate(chart: &Chart, book: &ScaleBook, feel: Feel, seed: u64, pass: u32) -> Vec<BassNote> {
     let mut rng = Rng::new(seed);
     let mut out = Vec::new();
     let n = chart.entries.len();
     let mut prev: u8 = 40; // E2 附近起步
     let scale_of = |i: usize| -> &Scale {
-        chart.scale_name(book, i).and_then(|s| book.get(s)).unwrap_or(&book.scales[0])
+        chart.scale_name(book, i, pass).and_then(|s| book.get(s)).unwrap_or(&book.scales[0])
     };
     for i in 0..n {
         let e = &chart.entries[i];
@@ -208,7 +209,7 @@ mod tests {
     fn roots_on_chord_changes_and_range() {
         let (c, book) = setup();
         for seed in 0..50 {
-            let line = generate(&c, &book, Feel::Walking, seed);
+            let line = generate(&c, &book, Feel::Walking, seed, 0);
             assert_eq!(line.len() as f64, c.total_beats());
             for n in &line {
                 assert!((LOW..=HIGH).contains(&n.note), "seed {seed}: {n:?}");
@@ -224,7 +225,7 @@ mod tests {
     fn last_beat_approaches_the_next_root() {
         let (c, book) = setup();
         for seed in 0..50 {
-            let line = generate(&c, &book, Feel::Walking, seed);
+            let line = generate(&c, &book, Feel::Walking, seed, 0);
             for w in line.windows(2) {
                 let changes = c.entries.iter().any(|e| e.start == w[1].beat);
                 if changes && w[0].beat + 1.0 == w[1].beat {
@@ -239,9 +240,9 @@ mod tests {
     #[test]
     fn middle_beats_stay_in_the_scale() {
         let (c, book) = setup();
-        let line = generate(&c, &book, Feel::Walking, 7);
+        let line = generate(&c, &book, Feel::Walking, 7, 0);
         for (i, e) in c.entries.iter().enumerate() {
-            let s = book.get(c.scale_name(&book, i).unwrap()).unwrap();
+            let s = book.get(c.scale_name(&book, i, 0).unwrap()).unwrap();
             let pcs = s.pcs(e.chord.root);
             for n in line.iter().filter(|n| n.beat > e.start && n.beat < e.start + e.beats - 1.0) {
                 assert!(pcs.contains(&(n.note % 12)), "{} {:?}", e.chord.symbol, n);
@@ -253,7 +254,7 @@ mod tests {
     fn no_big_leaps() {
         let (c, book) = setup();
         for seed in 0..100 {
-            let line = generate(&c, &book, Feel::Walking, seed);
+            let line = generate(&c, &book, Feel::Walking, seed, 0);
             for w in line.windows(2) {
                 let d = (w[1].note as i32 - w[0].note as i32).abs();
                 assert!(d <= 9, "seed {seed}: {:?} -> {:?}", w[0], w[1]);
@@ -264,9 +265,9 @@ mod tests {
     #[test]
     fn deterministic_and_two_feel() {
         let (c, book) = setup();
-        assert_eq!(generate(&c, &book, Feel::Walking, 3), generate(&c, &book, Feel::Walking, 3));
-        assert_ne!(generate(&c, &book, Feel::Walking, 3), generate(&c, &book, Feel::Walking, 4));
-        let two = generate(&c, &book, Feel::TwoFeel, 1);
+        assert_eq!(generate(&c, &book, Feel::Walking, 3, 0), generate(&c, &book, Feel::Walking, 3, 0));
+        assert_ne!(generate(&c, &book, Feel::Walking, 3, 0), generate(&c, &book, Feel::Walking, 4, 0));
+        let two = generate(&c, &book, Feel::TwoFeel, 1, 0);
         assert_eq!(two.len() as f64, c.total_beats() / 2.0);
     }
 }

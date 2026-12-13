@@ -18,10 +18,10 @@ use crate::voicing::{self, Kind};
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub chord: Chord,
-    /// 写明的音阶名；None 表示用推荐的第一个。
-    pub scale: Option<String>,
-    /// 选定的 voicing；None 表示用推荐的第一个。
-    pub voicing: Option<Kind>,
+    /// 选定的音阶（可多个，每遍轮换）；空表示用推荐的第一个。
+    pub scales: Vec<String>,
+    /// 选定的 voicing（可多个，每遍轮换）；空表示用推荐的第一个。
+    pub voicings: Vec<Kind>,
     /// 从曲首算起的起始拍。
     pub start: f64,
     pub beats: f64,
@@ -52,10 +52,20 @@ impl Chart {
         self.entries.iter().position(|e| b >= e.start && b < e.start + e.beats)
     }
 
-    /// 实际用的 voicing：选定的，否则推荐的第一个。
-    pub fn voicing_of(&self, i: usize) -> Kind {
+    /// 这个和弦轮换用的 voicing：选定的，否则推荐的第一个。
+    pub fn voicings_of(&self, i: usize) -> Vec<Kind> {
         let e = &self.entries[i];
-        e.voicing.unwrap_or_else(|| voicing::options(&e.chord)[0])
+        if e.voicings.is_empty() {
+            vec![voicing::options(&e.chord)[0]]
+        } else {
+            e.voicings.clone()
+        }
+    }
+
+    /// 第 pass 遍（从 0 起）用的 voicing。
+    pub fn voicing_of(&self, i: usize, pass: u32) -> Kind {
+        let v = self.voicings_of(i);
+        v[pass as usize % v.len()]
     }
 
     /// 写回文本格式（每个和弦都写成 `和弦 : 音阶 : 拍数 : voicing`，选了的才写），能被 parse_chart 读回。
@@ -76,12 +86,13 @@ impl Chart {
         let mut line = Vec::new();
         for e in &self.entries {
             let mut cell = e.chord.symbol.clone();
-            if let Some(s) = &e.scale {
-                cell += &format!(" : {s}");
+            if !e.scales.is_empty() {
+                cell += &format!(" : {}", e.scales.join(", "));
             }
             cell += &format!(" : {}", e.beats);
-            if let Some(k) = e.voicing {
-                cell += &format!(" : {}", k.key_in(book));
+            if !e.voicings.is_empty() {
+                let keys: Vec<String> = e.voicings.iter().map(|k| k.key_in(book)).collect();
+                cell += &format!(" : {}", keys.join(", "));
             }
             line.push(cell);
             beats_in_line += e.beats;
@@ -97,12 +108,23 @@ impl Chart {
         out
     }
 
-    /// 实际用的音阶名：写明的，否则推荐的第一个。
-    pub fn scale_name<'a>(&'a self, book: &'a ScaleBook, i: usize) -> Option<&'a str> {
+    /// 这个和弦轮换用的音阶名：选定的，否则推荐的第一个。
+    pub fn scales_of<'a>(&'a self, book: &'a ScaleBook, i: usize) -> Vec<&'a str> {
         let e = &self.entries[i];
-        match &e.scale {
-            Some(s) => Some(s.as_str()),
-            None => book.candidates(&e.chord).first().map(|s| s.name.as_str()),
+        if e.scales.is_empty() {
+            book.candidates(&e.chord).first().map(|s| vec![s.name.as_str()]).unwrap_or_default()
+        } else {
+            e.scales.iter().map(String::as_str).collect()
+        }
+    }
+
+    /// 第 pass 遍（从 0 起）用的音阶名。
+    pub fn scale_name<'a>(&'a self, book: &'a ScaleBook, i: usize, pass: u32) -> Option<&'a str> {
+        let v = self.scales_of(book, i);
+        if v.is_empty() {
+            None
+        } else {
+            Some(v[pass as usize % v.len()])
         }
     }
 }
@@ -188,7 +210,7 @@ pub fn parse_chart(text: &str, book: &ScaleBook) -> Result<Chart, String> {
         beats_per_bar: 4,
         entries: Vec::new(),
     };
-    type Cell = (Chord, Option<String>, Option<f64>, Option<Kind>);
+    type Cell = (Chord, Vec<String>, Option<f64>, Vec<Kind>);
     let mut bars: Vec<Vec<Cell>> = Vec::new();
     for (ln, raw) in text.lines().enumerate() {
         let line = strip_comment(raw).trim();
@@ -216,10 +238,11 @@ pub fn parse_chart(text: &str, book: &ScaleBook) -> Result<Chart, String> {
                     return Err(at(format!("{cell:?}：最多写 和弦 : 音阶 : 拍数 : voicing")));
                 }
                 let chord = parse_chord(parts[0]).map_err(at)?;
-                let mut scale = None;
+                let mut scale: Vec<String> = Vec::new();
                 let mut beats = None;
-                let mut kind = None;
-                for p in &parts[1..] {
+                let mut kind: Vec<Kind> = Vec::new();
+                // 每一栏可以用逗号写多个（音阶或 voicing），每遍轮换
+                for p in parts[1..].iter().flat_map(|f| f.split(',')).map(str::trim) {
                     if p.is_empty() {
                         continue;
                     }
@@ -232,22 +255,28 @@ pub fn parse_chart(text: &str, book: &ScaleBook) -> Result<Chart, String> {
                         if !voicing::options(&chord).contains(&k) {
                             return Err(at(format!("{} 不能用 voicing {p}", chord.symbol)));
                         }
-                        kind = Some(k);
+                        if !kind.contains(&k) {
+                            kind.push(k);
+                        }
                     } else if let Some(i) = book.voicing_index(p) {
-                        kind = Some(Kind::Custom(i));
+                        if !kind.contains(&Kind::Custom(i)) {
+                            kind.push(Kind::Custom(i));
+                        }
                     } else {
                         let s = book.get(p).ok_or_else(|| {
                             let names: Vec<_> = book.candidates(&chord).iter().map(|s| s.name.clone()).collect();
                             at(format!("没有音阶 {p:?}；{} 可选：{}", chord.symbol, names.join("、")))
                         })?;
-                        scale = Some(s.name.clone());
+                        if !scale.contains(&s.name) {
+                            scale.push(s.name.clone());
+                        }
                     }
                 }
                 bars.push(vec![(chord, scale, beats, kind)]);
             } else {
                 let mut bar = Vec::new();
                 for sym in cell.split_whitespace() {
-                    bar.push((parse_chord(sym).map_err(at)?, None, None, None));
+                    bar.push((parse_chord(sym).map_err(at)?, Vec::new(), None, Vec::new()));
                 }
                 bars.push(bar);
             }
@@ -257,9 +286,9 @@ pub fn parse_chart(text: &str, book: &ScaleBook) -> Result<Chart, String> {
     let mut t = 0.0;
     for bar in bars {
         let n = bar.len() as f64;
-        for (chord, scale, beats, voicing) in bar {
+        for (chord, scales, beats, voicings) in bar {
             let beats = beats.unwrap_or(bpb / n);
-            chart.entries.push(Entry { chord, scale, voicing, start: t, beats });
+            chart.entries.push(Entry { chord, scales, voicings, start: t, beats });
             t += beats;
         }
     }
@@ -280,7 +309,7 @@ mod tests {
         let book = ScaleBook::default();
         let c = parse_chart(DRAFT, &book).unwrap();
         assert_eq!((c.key, c.tempo, c.swing), (0, 140.0, 0.6));
-        let v: Vec<_> = c.entries.iter().map(|e| (e.chord.symbol.as_str(), e.scale.as_deref(), e.start, e.beats)).collect();
+        let v: Vec<_> = c.entries.iter().map(|e| (e.chord.symbol.as_str(), e.scales.first().map(String::as_str), e.start, e.beats)).collect();
         assert_eq!(
             v,
             vec![
@@ -304,7 +333,7 @@ mod tests {
         let v: Vec<_> = c.entries.iter().map(|e| (e.chord.symbol.as_str(), e.start, e.beats)).collect();
         assert_eq!(v, vec![("Cm7", 0.0, 2.0), ("F7", 2.0, 2.0), ("Bbmaj7", 4.0, 4.0), ("Bbmaj7", 8.0, 4.0)]);
         // 没写音阶的用推荐第一个
-        assert_eq!(c.scale_name(&book, 1), Some("mixolydian"));
+        assert_eq!(c.scale_name(&book, 1, 0), Some("mixolydian"));
     }
 
     #[test]
@@ -312,9 +341,9 @@ mod tests {
         let book = ScaleBook::default();
         let src = "title: t\nkey: F tempo: 180 swing: 0.66\nGm7 : dorian : 4 : rootlessB | C7 C7alt | Fmaj7 : 8 : drop2 |";
         let c = parse_chart(src, &book).unwrap();
-        assert_eq!(c.entries[0].voicing, Some(Kind::RootlessB));
-        assert_eq!(c.voicing_of(1), Kind::RootlessA);
-        assert_eq!(c.entries[3].voicing, Some(Kind::Drop2));
+        assert_eq!(c.entries[0].voicings, vec![Kind::RootlessB]);
+        assert_eq!(c.voicing_of(1, 0), Kind::RootlessA);
+        assert_eq!(c.entries[3].voicings, vec![Kind::Drop2]);
         let back = parse_chart(&c.to_text(&book), &book).unwrap();
         assert_eq!(back, c);
         assert!(parse_chart("C : inv3", &book).is_err()); // 三和弦没有第三转位
@@ -325,9 +354,26 @@ mod tests {
         let mut book = ScaleBook::default();
         book.add_voicing("guide", "3 7 9 13").unwrap();
         let c = parse_chart("Dm7 : guide | G7 : altered : 4 : guide | Cmaj7 |", &book).unwrap();
-        assert_eq!(c.entries[0].voicing, Some(Kind::Custom(0)));
-        assert_eq!(c.entries[1].scale.as_deref(), Some("altered"));
+        assert_eq!(c.entries[0].voicings, vec![Kind::Custom(0)]);
+        assert_eq!(c.entries[1].scales, vec!["altered".to_string()]);
         assert!(c.to_text(&book).contains("G7 : altered : 4 : guide"));
+        assert_eq!(parse_chart(&c.to_text(&book), &book).unwrap(), c);
+    }
+
+    #[test]
+    fn multiple_scales_and_voicings_rotate() {
+        let mut book = ScaleBook::default();
+        book.add_voicing("guide", "3 7 9 13").unwrap();
+        let src = "G7 : altered, half-whole, mixolydian : 4 : rootlessB, guide | Cmaj7 : 4 |";
+        let c = parse_chart(src, &book).unwrap();
+        assert_eq!(c.entries[0].scales, vec!["altered", "half-whole", "mixolydian"]);
+        assert_eq!(c.scale_name(&book, 0, 0), Some("altered"));
+        assert_eq!(c.scale_name(&book, 0, 1), Some("half-whole"));
+        assert_eq!(c.scale_name(&book, 0, 3), Some("altered"));
+        assert_eq!(c.voicing_of(0, 0), Kind::RootlessB);
+        assert_eq!(c.voicing_of(0, 1), Kind::Custom(0));
+        assert_eq!(c.voicing_of(0, 2), Kind::RootlessB);
+        assert_eq!(c.scale_name(&book, 1, 5), Some("ionian"));
         assert_eq!(parse_chart(&c.to_text(&book), &book).unwrap(), c);
     }
 
@@ -367,7 +413,7 @@ pub fn print_chart(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     );
     println!("图例：● 和弦音  ○ 张力音  ✕ 避免音  · 音阶外\n");
     for (i, e) in chart.entries.iter().enumerate() {
-        let name = chart.scale_name(&book, i).unwrap_or("?");
+        let name = chart.scale_name(&book, i, 0).unwrap_or("?");
         let scale = book.get(name).ok_or("音阶丢了")?;
         let mut marks = String::new();
         for k in 0..12u8 {
@@ -397,7 +443,7 @@ pub fn print_chart(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     }
     for (feel, label) in [(crate::bass::Feel::Walking, "Walking bass"), (crate::bass::Feel::TwoFeel, "2-feel bass")] {
         println!("\n{label}（seed 1）：");
-        let line = crate::bass::generate(&chart, &book, feel, 1);
+        let line = crate::bass::generate(&chart, &book, feel, 1, 0);
         let bpb = chart.beats_per_bar as f64;
         let mut bar = String::new();
         let mut bar_no = 0;

@@ -339,19 +339,19 @@ impl App {
         ui.add_space(6.0);
 
         ui.label(RichText::new("音阶").strong());
-        let current = self.chart.scale_name(&self.book, i).unwrap_or("").to_string();
+        let current = self.chart.scale_name(&self.book, i, 0).unwrap_or("").to_string();
         let cands: Vec<String> = self.book.candidates(&e.chord).iter().map(|s| s.name.clone()).collect();
         for (k, name) in cands.iter().enumerate() {
             let label = if k == 0 { format!("{name}（推荐）") } else { name.clone() };
             if ui.selectable_label(*name == current, label).clicked() {
-                self.chart.entries[i].scale = Some(name.clone());
+                self.chart.entries[i].scales = vec![name.clone()];
                 self.sync_text();
             }
         }
         ui.add_space(8.0);
 
         ui.label(RichText::new("Voicing").strong());
-        let cur_v = self.chart.voicing_of(i);
+        let cur_v = self.chart.voicing_of(i, 0);
         let scale = self.book.get(&current).cloned();
         for (k, kind) in voicing::options_in(&e.chord, &self.book).into_iter().enumerate() {
             let notes = scale
@@ -366,7 +366,7 @@ impl App {
                 .unwrap_or_default();
             let label = format!("{}{}  [{notes}]", kind.label_in(&self.book), if k == 0 { "（推荐）" } else { "" });
             if ui.selectable_label(kind == cur_v, label).clicked() {
-                self.chart.entries[i].voicing = Some(kind);
+                self.chart.entries[i].voicings = vec![kind];
                 self.sync_text();
             }
         }
@@ -433,7 +433,7 @@ impl App {
         let n = self.chart.entries.len();
         let e = &self.chart.entries[show];
         let next = &self.chart.entries[(show + 1) % n];
-        let scale_name = self.chart.scale_name(&self.book, show).unwrap_or("").to_string();
+        let scale_name = self.chart.scale_name(&self.book, show, 0).unwrap_or("").to_string();
 
         ui.horizontal(|ui| {
             ui.label(RichText::new(&e.chord.symbol).size(54.0).strong());
@@ -515,7 +515,7 @@ impl App {
                     ink,
                 );
                 if starts_here {
-                    let sc = self.chart.scale_name(&self.book, i).unwrap_or("");
+                    let sc = self.chart.scale_name(&self.book, i, 0).unwrap_or("");
                     painter.text(
                         Pos2::new(sub.left() + 13.0, sub.bottom() - 13.0),
                         Align2::LEFT_CENTER,
@@ -552,9 +552,9 @@ impl App {
 
     fn keyboard(&self, ui: &mut egui::Ui, idx: usize) {
         let e = &self.chart.entries[idx];
-        let scale_name = self.chart.scale_name(&self.book, idx).unwrap_or("");
+        let scale_name = self.chart.scale_name(&self.book, idx, 0).unwrap_or("");
         let Some(scale) = self.book.get(scale_name) else { return };
-        let voiced: Vec<u8> = voicing::realize(&self.book, &e.chord, scale, self.chart.voicing_of(idx), 52);
+        let voiced: Vec<u8> = voicing::realize(&self.book, &e.chord, scale, self.chart.voicing_of(idx, 0), 52);
         let held: Vec<u8> = self.held.lock().unwrap().iter().copied().collect();
         let (lo, hi) = (36u8, 84u8); // C2–C6
         let is_black = |n: u8| matches!(n % 12, 1 | 3 | 6 | 8 | 10);
