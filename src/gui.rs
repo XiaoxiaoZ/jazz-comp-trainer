@@ -13,7 +13,7 @@ use crate::arrange::{self, Click, Options};
 use crate::audio::{self, Playback};
 use crate::bass::Feel;
 use crate::chart::{parse_chart, Chart};
-use crate::theory::{note_name, role, Role, ScaleBook};
+use crate::theory::{degree, note_name, role, scale_spelling, Role, ScaleBook};
 use crate::voicing;
 
 const DEFAULT_CHART: &str = "title: ii-V-I in C\nkey: C   tempo: 140   swing: 0.6\nDm7 : dorian : 4 | G7 : altered : 4 | Cmaj7 : lydian : 8 |\n";
@@ -409,6 +409,28 @@ impl App {
             ui.add_space(24.0);
             ui.label(RichText::new(info).size(18.0));
         });
+        // 当前音阶：每个音一格，上面音名、下面级数，按角色上色
+        if let Some(sc) = self.book.get(&scale_name) {
+            let spell = scale_spelling(&e.chord, sc);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("{} {}", note_name(e.chord.root, true), scale_name)).size(20.0).strong());
+                ui.add_space(8.0);
+                let box_w = 58.0;
+                let (resp, painter) = ui.allocate_painter(Vec2::new(box_w * spell.len() as f32, 62.0), Sense::hover());
+                for (k, (pc, deg, rl)) in spell.iter().enumerate() {
+                    let r = Rect::from_min_size(resp.rect.min + Vec2::new(k as f32 * box_w, 0.0), Vec2::new(box_w - 4.0, 62.0));
+                    let (fill, fg) = match rl {
+                        Role::ChordTone => (C_CHORD, Color32::BLACK),
+                        Role::Tension => (C_TENSION, Color32::BLACK),
+                        Role::Avoid => (C_AVOID, Color32::WHITE),
+                        Role::Outside => (Color32::from_gray(200), Color32::BLACK),
+                    };
+                    painter.rect_filled(r, 6.0, fill);
+                    painter.text(Pos2::new(r.center().x, r.top() + 20.0), Align2::CENTER_CENTER, note_name(*pc, true), FontId::proportional(22.0), fg);
+                    painter.text(Pos2::new(r.center().x, r.bottom() - 15.0), Align2::CENTER_CENTER, *deg, FontId::proportional(17.0), fg);
+                }
+            });
+        }
         ui.add_space(6.0);
 
         // 和弦谱：像纸面谱一样，每行 4 小节的方框
@@ -447,14 +469,24 @@ impl App {
                     painter.rect_filled(sub.shrink(3.0), 4.0, C_TENSION.gamma_multiply(0.35));
                 }
                 let starts_here = en.start >= b0;
-                let (text, size) = if starts_here { (en.chord.symbol.clone(), 30.0) } else { ("%".to_string(), 26.0) };
+                let (text, size) = if starts_here { (en.chord.symbol.clone(), 28.0) } else { ("%".to_string(), 24.0) };
                 painter.text(
-                    Pos2::new(sub.left() + 12.0, sub.center().y),
+                    Pos2::new(sub.left() + 12.0, sub.center().y - 8.0),
                     Align2::LEFT_CENTER,
                     text,
                     FontId::proportional(size),
                     ink,
                 );
+                if starts_here {
+                    let sc = self.chart.scale_name(&self.book, i).unwrap_or("");
+                    painter.text(
+                        Pos2::new(sub.left() + 13.0, sub.bottom() - 13.0),
+                        Align2::LEFT_CENTER,
+                        sc,
+                        FontId::proportional(14.0),
+                        Color32::from_rgb(40, 100, 200),
+                    );
+                }
                 if let Some(p) = click_pos {
                     if sub.contains(p) {
                         clicked = Some(i);
@@ -533,6 +565,19 @@ impl App {
             painter.rect_filled(r, 2.0, c);
             painter.rect_stroke(r, 2.0, Stroke::new(1.0, Color32::BLACK), StrokeKind::Inside);
             rects.push((n, r));
+        }
+        for &(n, r) in &rects {
+            if role(&e.chord, scale, n % 12) != Role::Outside {
+                let fg = if role(&e.chord, scale, n % 12) == Role::Avoid { Color32::WHITE } else { Color32::BLACK };
+                let y = if is_black(n) { r.bottom() - ww * 1.0 } else { r.bottom() - ww * 1.05 };
+                painter.text(
+                    Pos2::new(r.center().x, y),
+                    Align2::CENTER_CENTER,
+                    degree(&e.chord, n % 12),
+                    FontId::proportional((ww * 0.42).clamp(9.0, 15.0)),
+                    fg,
+                );
+            }
         }
         for (n, r) in rects {
             if voiced.contains(&n) {
@@ -614,17 +659,17 @@ impl eframe::App for App {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(16));
             }
         }
-        egui::Panel::top("top").show_inside(ui, |ui| {
+        egui::Panel::top("top").show(ui, |ui| {
             ui.add_space(4.0);
             self.top_bar(ui);
             ui.add_space(4.0);
         });
-        egui::Panel::bottom("bottom").show_inside(ui, |ui| self.bottom_bar(ui));
-        egui::Panel::left("left").resizable(true).default_size(330.0).show_inside(ui, |ui| self.left_panel(ui));
-        egui::Panel::right("right").resizable(true).default_size(340.0).show_inside(ui, |ui| {
+        egui::Panel::bottom("bottom").show(ui, |ui| self.bottom_bar(ui));
+        egui::Panel::left("left").resizable(true).default_size(330.0).show(ui, |ui| self.left_panel(ui));
+        egui::Panel::right("right").resizable(true).default_size(340.0).show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| self.right_panel(ui));
         });
-        egui::CentralPanel::default_margins().show_inside(ui, |ui| self.center(ui));
+        egui::CentralPanel::default_margins().show(ui, |ui| self.center(ui));
     }
 }
 

@@ -405,9 +405,75 @@ pub fn role(chord: &Chord, scale: &Scale, pc: Pc) -> Role {
     }
 }
 
+/// 某个音在这个和弦上的级数，按爵士习惯写：和弦音写 1 3 5 7，其余写 9 11 13 及其变化。
+pub fn degree(chord: &Chord, pc: Pc) -> &'static str {
+    let rel = (pc % 12 + 12 - chord.root) % 12;
+    let tones: Vec<u8> = chord.tones.iter().map(|t| t % 12).collect();
+    let has = |x: u8| tones.contains(&x);
+    if has(rel) {
+        return match rel {
+            0 => "1",
+            1 => "b2",
+            2 => "2",
+            3 => "b3",
+            4 => "3",
+            5 => "4",
+            6 => "b5",
+            7 => "5",
+            8 => "#5",
+            9 if has(6) && !has(10) && !has(11) => "bb7",
+            9 => "6",
+            10 => "b7",
+            _ => "7",
+        };
+    }
+    match rel {
+        0 => "1",
+        1 => "b9",
+        2 => "9",
+        3 if has(4) => "#9",
+        3 => "b3",
+        4 => "3",
+        5 => "11",
+        6 => "#11",
+        7 => "5",
+        8 => "b13",
+        9 => "13",
+        10 => "b7",
+        _ => "7",
+    }
+}
+
+/// 音阶从和弦根音起的每个音：(音级, 级数, 角色)。
+pub fn scale_spelling(chord: &Chord, scale: &Scale) -> Vec<(Pc, &'static str, Role)> {
+    scale
+        .steps
+        .iter()
+        .map(|&st| {
+            let pc = (chord.root + st) % 12;
+            (pc, degree(chord, pc), role(chord, scale, pc))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn degrees(sym: &str, scale: &str) -> String {
+        let book = ScaleBook::default();
+        let c = parse_chord(sym).unwrap();
+        let sc = book.get(scale).unwrap();
+        scale_spelling(&c, sc).iter().map(|x| x.1).collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn scale_degrees() {
+        assert_eq!(degrees("Dm7", "dorian"), "1 9 b3 11 5 13 b7");
+        assert_eq!(degrees("G7", "altered"), "1 b9 #9 3 #11 b13 b7");
+        assert_eq!(degrees("Cmaj7", "lydian"), "1 9 3 #11 5 13 7");
+        assert_eq!(degrees("Bm7b5", "locrian"), "1 b9 b3 11 b5 b13 b7");
+    }
 
     fn roles(sym: &str, scale: &str) -> String {
         let book = ScaleBook::default();
