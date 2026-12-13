@@ -37,9 +37,12 @@ cargo run -- monitor [端口号] 20   # 监听 20 秒后退出
 ## 硬件笔记：Cubyfun EasyPlay 2 Pro（USB-C）
 - Windows 免驱，端口名 `EASYPLAY2 MIDI`（输入 + 输出），USB VID_0C45 PID_7320
 - 按键发标准 Note On/Off，**通道 16**，**力度固定 127**；已见到的音域 E4–C6
-- 灯光测试（`cargo run -- lights [起始通道]`）：ch1、ch16 上的 Note On（力度 1/40/80/127、和弦）**都不亮灯**；ch2–9 也没看到灯亮
+- 灯光测试（`cargo run -- lights [起始通道]`）：**USB MIDI 的 Note On 控制不了键灯**
+  - ch1、ch16：力度 1/40/80/127、四音和弦，都不亮
+  - ch1–9、ch11–16 逐个发 C5，都不亮
+  - ch16 上 MIDI 36–96 逐音扫描，都不亮
 - ⚠️ **往 ch10 发 Note On 会让琴卡死并从 USB 掉线**（复现 2 次），按键也失灵，需要关机重启。不要往 ch10 发消息
-- ch11–16 和逐音扫描还没测
+- 推测灯光只能通过官方 App 的私有协议控制（可能走蓝牙），留待以后逆向；先用屏幕模拟器做 Display
 
 ## 路线
 1. 用 midir 列出 Windows 上所有 MIDI 输入/输出端口，确认硬件被识别
