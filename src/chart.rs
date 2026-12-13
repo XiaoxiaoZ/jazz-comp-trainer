@@ -12,13 +12,16 @@
 //!   也可以写几个和弦用空格分开，平分这一小节，如 `Dm7 G7`。
 //! - `%` 重复上一小节。音阶不写就用推荐的第一个（以后在界面里可以改选）。
 
-use crate::theory::{parse_chord, parse_note, Chord, Pc, ScaleBook};
+use crate::theory::{note_name, parse_chord, parse_note, Chord, Pc, ScaleBook};
+use crate::voicing::{self, Kind};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub chord: Chord,
     /// 写明的音阶名；None 表示用推荐的第一个。
     pub scale: Option<String>,
+    /// 选定的 voicing；None 表示用推荐的第一个。
+    pub voicing: Option<Kind>,
     /// 从曲首算起的起始拍。
     pub start: f64,
     pub beats: f64,
@@ -47,6 +50,51 @@ impl Chart {
         }
         let b = beat.rem_euclid(total);
         self.entries.iter().position(|e| b >= e.start && b < e.start + e.beats)
+    }
+
+    /// 实际用的 voicing：选定的，否则推荐的第一个。
+    pub fn voicing_of(&self, i: usize) -> Kind {
+        let e = &self.entries[i];
+        e.voicing.unwrap_or_else(|| voicing::options(&e.chord)[0])
+    }
+
+    /// 写回文本格式（每个和弦都写成 `和弦 : 音阶 : 拍数 : voicing`，选了的才写），能被 parse_chart 读回。
+    pub fn to_text(&self) -> String {
+        let mut out = String::new();
+        if !self.title.is_empty() {
+            out += &format!("title: {}\n", self.title);
+        }
+        out += &format!(
+            "key: {}   tempo: {}   swing: {}   time: {}\n",
+            note_name(self.key, true),
+            self.tempo,
+            self.swing,
+            self.beats_per_bar
+        );
+        let mut beats_in_line = 0.0;
+        let line_beats = 4.0 * self.beats_per_bar as f64;
+        let mut line = Vec::new();
+        for e in &self.entries {
+            let mut cell = e.chord.symbol.clone();
+            if let Some(s) = &e.scale {
+                cell += &format!(" : {s}");
+            }
+            cell += &format!(" : {}", e.beats);
+            if let Some(k) = e.voicing {
+                cell += &format!(" : {}", k.key());
+            }
+            line.push(cell);
+            beats_in_line += e.beats;
+            if beats_in_line >= line_beats {
+                out += &format!("{} |\n", line.join(" | "));
+                line.clear();
+                beats_in_line = 0.0;
+            }
+        }
+        if !line.is_empty() {
+            out += &format!("{} |\n", line.join(" | "));
+        }
+        out
     }
 
     /// 实际用的音阶名：写明的，否则推荐的第一个。
@@ -140,7 +188,8 @@ pub fn parse_chart(text: &str, book: &ScaleBook) -> Result<Chart, String> {
         beats_per_bar: 4,
         entries: Vec::new(),
     };
-    let mut bars: Vec<Vec<(Chord, Option<String>, Option<f64>)>> = Vec::new();
+    type Cell = (Chord, Option<String>, Option<f64>, Option<Kind>);
+    let mut bars: Vec<Vec<Cell>> = Vec::new();
     for (ln, raw) in text.lines().enumerate() {
         let line = strip_comment(raw).trim();
         if line.is_empty() {
@@ -163,12 +212,13 @@ pub fn parse_chart(text: &str, book: &ScaleBook) -> Result<Chart, String> {
             }
             if cell.contains(':') {
                 let parts: Vec<_> = cell.split(':').map(str::trim).collect();
-                if parts.len() > 3 {
-                    return Err(at(format!("{cell:?}：最多写 和弦 : 音阶 : 拍数")));
+                if parts.len() > 4 {
+                    return Err(at(format!("{cell:?}：最多写 和弦 : 音阶 : 拍数 : voicing")));
                 }
                 let chord = parse_chord(parts[0]).map_err(at)?;
                 let mut scale = None;
                 let mut beats = None;
+                let mut kind = None;
                 for p in &parts[1..] {
                     if p.is_empty() {
                         continue;
@@ -178,6 +228,11 @@ pub fn parse_chart(text: &str, book: &ScaleBook) -> Result<Chart, String> {
                             return Err(at(format!("拍数 {b} 必须大于 0")));
                         }
                         beats = Some(b);
+                    } else if let Some(k) = Kind::from_key(p) {
+                        if !voicing::options(&chord).contains(&k) {
+                            return Err(at(format!("{} 不能用 voicing {p}", chord.symbol)));
+                        }
+                        kind = Some(k);
                     } else {
                         let s = book.get(p).ok_or_else(|| {
                             let names: Vec<_> = book.candidates(&chord).iter().map(|s| s.name.clone()).collect();
@@ -186,11 +241,11 @@ pub fn parse_chart(text: &str, book: &ScaleBook) -> Result<Chart, String> {
                         scale = Some(s.name.clone());
                     }
                 }
-                bars.push(vec![(chord, scale, beats)]);
+                bars.push(vec![(chord, scale, beats, kind)]);
             } else {
                 let mut bar = Vec::new();
                 for sym in cell.split_whitespace() {
-                    bar.push((parse_chord(sym).map_err(at)?, None, None));
+                    bar.push((parse_chord(sym).map_err(at)?, None, None, None));
                 }
                 bars.push(bar);
             }
@@ -200,9 +255,9 @@ pub fn parse_chart(text: &str, book: &ScaleBook) -> Result<Chart, String> {
     let mut t = 0.0;
     for bar in bars {
         let n = bar.len() as f64;
-        for (chord, scale, beats) in bar {
+        for (chord, scale, beats, voicing) in bar {
             let beats = beats.unwrap_or(bpb / n);
-            chart.entries.push(Entry { chord, scale, start: t, beats });
+            chart.entries.push(Entry { chord, scale, voicing, start: t, beats });
             t += beats;
         }
     }
@@ -248,6 +303,19 @@ mod tests {
         assert_eq!(v, vec![("Cm7", 0.0, 2.0), ("F7", 2.0, 2.0), ("Bbmaj7", 4.0, 4.0), ("Bbmaj7", 8.0, 4.0)]);
         // 没写音阶的用推荐第一个
         assert_eq!(c.scale_name(&book, 1), Some("mixolydian"));
+    }
+
+    #[test]
+    fn voicing_field_and_round_trip() {
+        let book = ScaleBook::default();
+        let src = "title: t\nkey: F tempo: 180 swing: 0.66\nGm7 : dorian : 4 : rootlessB | C7 C7alt | Fmaj7 : 8 : drop2 |";
+        let c = parse_chart(src, &book).unwrap();
+        assert_eq!(c.entries[0].voicing, Some(Kind::RootlessB));
+        assert_eq!(c.voicing_of(1), Kind::RootlessA);
+        assert_eq!(c.entries[3].voicing, Some(Kind::Drop2));
+        let back = parse_chart(&c.to_text(), &book).unwrap();
+        assert_eq!(back, c);
+        assert!(parse_chart("C : inv3", &book).is_err()); // 三和弦没有第三转位
     }
 
     #[test]

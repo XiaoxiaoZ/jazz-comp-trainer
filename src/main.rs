@@ -11,6 +11,7 @@ mod bass;
 mod ble;
 mod strip;
 mod chart;
+mod gui;
 mod theory;
 mod voicing;
 
@@ -235,6 +236,8 @@ fn main() {
             .and_then(|rt| rt.block_on(ble::light_read_probe())),
         Some("strip-test") => strip::test(),
         Some("play") => arrange::play_cmd(&args[1..]),
+        None | Some("gui") => gui::run(),
+        Some("ports") => list_ports(),
         Some("chart") => match args.get(1) {
             Some(p) => chart::print_chart(p),
             None => Err("用法：jazz-comp-trainer chart <和弦谱文件>".into()),

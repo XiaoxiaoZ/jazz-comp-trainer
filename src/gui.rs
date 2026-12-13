@@ -1,0 +1,606 @@
+//! 图形界面（eframe / egui）。
+//!
+//! 布局：上方播放控制；左边和弦谱文本；中间当前/下一个和弦、和弦格子、键盘配色；
+//! 右边给选中的和弦挑音阶和 voicing，以及自定义音阶；下方 MIDI 输入。
+
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex};
+
+use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2};
+use rustysynth::SoundFont;
+
+use crate::arrange::{self, Click, Options};
+use crate::audio::{self, Playback};
+use crate::bass::Feel;
+use crate::chart::{parse_chart, Chart};
+use crate::theory::{note_name, role, Role, ScaleBook};
+use crate::voicing;
+
+const DEFAULT_CHART: &str = "title: ii-V-I in C\nkey: C   tempo: 140   swing: 0.6\nDm7 : dorian : 4 | G7 : altered : 4 | Cmaj7 : lydian : 8 |\n";
+const CUSTOM_SCALES_FILE: &str = "scales.txt";
+
+const C_CHORD: Color32 = Color32::from_rgb(255, 176, 40);
+const C_TENSION: Color32 = Color32::from_rgb(110, 160, 235);
+const C_AVOID: Color32 = Color32::from_rgb(215, 65, 65);
+const C_HELD: Color32 = Color32::from_rgb(40, 200, 90);
+
+struct Playing {
+    pb: Playback,
+    intro: f64,
+    end: f64,
+}
+
+pub struct App {
+    book: ScaleBook,
+    chart: Chart,
+    text: String,
+    path: String,
+    error: Option<String>,
+    status: String,
+    opt: Options,
+    looping: bool,
+    sf: Result<Arc<SoundFont>, String>,
+    playing: Option<Playing>,
+    selected: usize,
+    custom_name: String,
+    custom_steps: [bool; 12],
+    midi_ports: Vec<String>,
+    midi_sel: usize,
+    midi_conn: Option<midir::MidiInputConnection<()>>,
+    held: Arc<Mutex<BTreeSet<u8>>>,
+}
+
+fn setup_fonts(ctx: &egui::Context) {
+    // egui 自带字体没有中文，借用系统的微软雅黑/黑体
+    let mut fonts = egui::FontDefinitions::default();
+    for (name, path) in [("msyh", "C:/Windows/Fonts/msyh.ttc"), ("simhei", "C:/Windows/Fonts/simhei.ttf")] {
+        if let Ok(bytes) = std::fs::read(path) {
+            let mut fd = egui::FontData::from_owned(bytes);
+            fd.index = 0;
+            fonts.font_data.insert(name.to_owned(), Arc::new(fd));
+            for fam in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+                fonts.families.entry(fam).or_default().push(name.to_owned());
+            }
+            break;
+        }
+    }
+    ctx.set_fonts(fonts);
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        setup_fonts(&cc.egui_ctx);
+        let mut book = ScaleBook::default();
+        let mut status = String::new();
+        if let Ok(t) = std::fs::read_to_string(CUSTOM_SCALES_FILE) {
+            match book.load_custom(&t) {
+                Ok(n) => status = format!("读入 {n} 个自定义音阶"),
+                Err(e) => status = format!("{CUSTOM_SCALES_FILE} 有误：{e}"),
+            }
+        }
+        let path = "charts/ii-V-I.txt".to_string();
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|_| DEFAULT_CHART.to_string());
+        let chart = parse_chart(&text, &book).or_else(|_| parse_chart(DEFAULT_CHART, &book)).unwrap();
+        let sf = arrange::find_soundfont().and_then(|p| audio::load_soundfont(&p).map_err(|e| e.to_string()));
+        let midi_ports = list_midi_inputs();
+        App {
+            book,
+            chart,
+            text,
+            path,
+            error: None,
+            status,
+            opt: Options { choruses: 4, ..Default::default() },
+            looping: true,
+            sf,
+            playing: None,
+            selected: 0,
+            custom_name: String::new(),
+            custom_steps: [true, false, true, false, true, false, false, true, false, true, false, false],
+            midi_ports,
+            midi_sel: 0,
+            midi_conn: None,
+            held: Arc::default(),
+        }
+    }
+
+    fn apply_text(&mut self) {
+        match parse_chart(&self.text, &self.book) {
+            Ok(c) => {
+                self.chart = c;
+                self.error = None;
+                self.selected = self.selected.min(self.chart.entries.len() - 1);
+                self.status = "和弦谱已更新".into();
+            }
+            Err(e) => self.error = Some(e),
+        }
+    }
+
+    /// 界面上改了音阶/voicing/速度后，把谱写回文本框。
+    fn sync_text(&mut self) {
+        self.text = self.chart.to_text();
+        self.error = None;
+    }
+
+    fn play(&mut self) {
+        let sf = match &self.sf {
+            Ok(sf) => sf.clone(),
+            Err(e) => {
+                self.status = format!("不能播放：{e}");
+                return;
+            }
+        };
+        let mut opt = self.opt.clone();
+        if self.looping {
+            opt.choruses = 200;
+        }
+        opt.seed = opt.seed.wrapping_add(1);
+        self.opt.seed = opt.seed;
+        let (notes, end) = arrange::arrange(&self.chart, &self.book, &opt);
+        match audio::play(&sf, &notes, end, self.chart.tempo, self.chart.swing) {
+            Ok(pb) => {
+                let intro = (opt.count_in_bars * self.chart.beats_per_bar) as f64;
+                self.playing = Some(Playing { pb, intro, end });
+                self.status = "播放中（改动在下次播放时生效）".into();
+            }
+            Err(e) => self.status = format!("播放失败：{e}"),
+        }
+    }
+
+    /// (正在播的和弦, 显示用的和弦（提前半拍）, 当前拍信息)
+    fn position(&self) -> (Option<usize>, usize, String) {
+        if let Some(p) = &self.playing {
+            let b = p.pb.beat();
+            if b < p.intro {
+                let left = (p.intro - b).ceil() as u32;
+                return (None, 0, format!("预备拍 {left}"));
+            }
+            let pos = (b - p.intro).min(p.end - p.intro - 1e-6);
+            let total = self.chart.total_beats();
+            let cur = self.chart.index_at(pos);
+            let show = self.chart.index_at(pos + 0.5).unwrap_or(0);
+            let chorus = (pos / total).floor() as u32 + 1;
+            let in_song = pos.rem_euclid(total);
+            let bpb = self.chart.beats_per_bar as f64;
+            let info = format!(
+                "第 {chorus} 遍  第 {} 小节  第 {} 拍",
+                (in_song / bpb).floor() as u32 + 1,
+                (in_song % bpb).floor() as u32 + 1
+            );
+            (cur, show, info)
+        } else {
+            (None, self.selected, String::new())
+        }
+    }
+
+    fn connect_midi(&mut self, ctx: &egui::Context) {
+        self.midi_conn = None;
+        let Ok(input) = midir::MidiInput::new("jazz-comp-trainer-gui") else { return };
+        let ports = input.ports();
+        let Some(port) = ports.get(self.midi_sel) else { return };
+        let held = self.held.clone();
+        let ctx = ctx.clone();
+        match input.connect(
+            port,
+            "jazz-comp-trainer-in",
+            move |_, msg, _| {
+                if msg.len() >= 3 {
+                    let (kind, key, vel) = (msg[0] & 0xF0, msg[1], msg[2]);
+                    let mut h = held.lock().unwrap();
+                    match kind {
+                        0x90 if vel > 0 => {
+                            h.insert(key);
+                        }
+                        0x80 | 0x90 => {
+                            h.remove(&key);
+                        }
+                        _ => {}
+                    }
+                    ctx.request_repaint();
+                }
+            },
+            (),
+        ) {
+            Ok(c) => {
+                self.midi_conn = Some(c);
+                self.status = format!("已连接 MIDI 输入：{}", self.midi_ports[self.midi_sel]);
+            }
+            Err(e) => self.status = format!("连接 MIDI 失败：{e}"),
+        }
+    }
+
+    // ------------------------------------------------------------------ 各区域
+
+    fn top_bar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            if self.playing.is_some() {
+                if ui.button(RichText::new("■ 停止").size(18.0)).clicked() {
+                    self.playing = None;
+                    self.status = "已停止".into();
+                }
+            } else if ui.button(RichText::new("▶ 播放").size(18.0)).clicked() {
+                self.play();
+            }
+            ui.separator();
+            ui.label("速度");
+            if ui.add(egui::DragValue::new(&mut self.chart.tempo).range(40.0..=360.0).speed(1.0)).changed() {
+                self.sync_text();
+            }
+            ui.label("Swing");
+            if ui.add(egui::Slider::new(&mut self.chart.swing, 0.5..=0.75).step_by(0.01)).changed() {
+                self.sync_text();
+            }
+            ui.separator();
+            ui.label("节拍器");
+            egui::ComboBox::from_id_salt("click")
+                .selected_text(match self.opt.click {
+                    Click::TwoFour => "2、4 拍",
+                    Click::All => "每拍",
+                    Click::Off => "关",
+                })
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.opt.click, Click::TwoFour, "2、4 拍");
+                    ui.selectable_value(&mut self.opt.click, Click::All, "每拍");
+                    ui.selectable_value(&mut self.opt.click, Click::Off, "关");
+                });
+            ui.label("Bass");
+            egui::ComboBox::from_id_salt("bass")
+                .selected_text(match self.opt.bass {
+                    Some(Feel::Walking) => "Walking",
+                    Some(Feel::TwoFeel) => "2-feel",
+                    None => "关",
+                })
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.opt.bass, Some(Feel::Walking), "Walking");
+                    ui.selectable_value(&mut self.opt.bass, Some(Feel::TwoFeel), "2-feel");
+                    ui.selectable_value(&mut self.opt.bass, None, "关");
+                });
+            ui.checkbox(&mut self.opt.drums, "鼓");
+            ui.checkbox(&mut self.opt.comp, "钢琴");
+            ui.separator();
+            ui.checkbox(&mut self.looping, "循环");
+            if !self.looping {
+                ui.add(egui::DragValue::new(&mut self.opt.choruses).range(1..=50).suffix(" 遍"));
+            }
+        });
+    }
+
+    fn left_panel(&mut self, ui: &mut egui::Ui) {
+        ui.heading("和弦谱");
+        ui.horizontal(|ui| {
+            ui.label("文件");
+            ui.text_edit_singleline(&mut self.path);
+        });
+        ui.horizontal(|ui| {
+            if ui.button("打开").clicked() {
+                match std::fs::read_to_string(&self.path) {
+                    Ok(t) => {
+                        self.text = t;
+                        self.apply_text();
+                    }
+                    Err(e) => self.status = format!("打不开 {}：{e}", self.path),
+                }
+            }
+            if ui.button("保存").clicked() {
+                self.apply_text();
+                if self.error.is_none() {
+                    match std::fs::write(&self.path, self.chart.to_text()) {
+                        Ok(()) => self.status = format!("已保存到 {}", self.path),
+                        Err(e) => self.status = format!("保存失败：{e}"),
+                    }
+                }
+            }
+            if ui.button("应用改动").clicked() {
+                self.apply_text();
+            }
+        });
+        if let Some(e) = &self.error {
+            ui.colored_label(C_AVOID, e);
+        }
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.add(
+                egui::TextEdit::multiline(&mut self.text)
+                    .code_editor()
+                    .desired_rows(18)
+                    .desired_width(f32::INFINITY),
+            );
+            ui.label(
+                RichText::new(
+                    "格式：和弦 : 音阶 : 拍数 : voicing（后三项可省）\n一小节写多个和弦用空格分开；% 重复上一小节\n例：Dm7 G7 | Cmaj7 : lydian : 8 | A7alt : altered : 4 : rootlessB",
+                )
+                .small()
+                .weak(),
+            );
+        });
+    }
+
+    fn right_panel(&mut self, ui: &mut egui::Ui) {
+        let i = self.selected;
+        let e = self.chart.entries[i].clone();
+        ui.heading(format!("选中：{}", e.chord.symbol));
+        let bpb = self.chart.beats_per_bar as f64;
+        ui.label(format!(
+            "第 {} 小节第 {} 拍起，{} 拍",
+            (e.start / bpb).floor() as u32 + 1,
+            (e.start % bpb).floor() as u32 + 1,
+            e.beats
+        ));
+        ui.add_space(6.0);
+
+        ui.label(RichText::new("音阶").strong());
+        let current = self.chart.scale_name(&self.book, i).unwrap_or("").to_string();
+        let cands: Vec<String> = self.book.candidates(&e.chord).iter().map(|s| s.name.clone()).collect();
+        for (k, name) in cands.iter().enumerate() {
+            let label = if k == 0 { format!("{name}（推荐）") } else { name.clone() };
+            if ui.selectable_label(*name == current, label).clicked() {
+                self.chart.entries[i].scale = Some(name.clone());
+                self.sync_text();
+            }
+        }
+        ui.add_space(8.0);
+
+        ui.label(RichText::new("Voicing").strong());
+        let cur_v = self.chart.voicing_of(i);
+        let scale = self.book.get(&current).cloned();
+        for (k, kind) in voicing::options(&e.chord).into_iter().enumerate() {
+            let notes = scale
+                .as_ref()
+                .map(|s| {
+                    voicing::voice(&e.chord, s, kind, 52)
+                        .iter()
+                        .map(|&n| format!("{}{}", note_name(n % 12, true), n / 12 - 1))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .unwrap_or_default();
+            let label = format!("{}{}  [{notes}]", kind.label(), if k == 0 { "（推荐）" } else { "" });
+            if ui.selectable_label(kind == cur_v, label).clicked() {
+                self.chart.entries[i].voicing = Some(kind);
+                self.sync_text();
+            }
+        }
+        ui.add_space(12.0);
+        ui.separator();
+
+        ui.label(RichText::new("自定义音阶（以 C 为根）").strong());
+        ui.horizontal(|ui| {
+            ui.label("名字");
+            ui.text_edit_singleline(&mut self.custom_name);
+        });
+        ui.horizontal_wrapped(|ui| {
+            for pc in 0..12u8 {
+                let on = self.custom_steps[pc as usize];
+                if ui.selectable_label(on, note_name(pc, true)).clicked() && pc != 0 {
+                    self.custom_steps[pc as usize] = !on;
+                }
+            }
+        });
+        if ui.button("添加 / 更新").clicked() {
+            let notes: Vec<String> = (0..12).filter(|&p| self.custom_steps[p]).map(|p| p.to_string()).collect();
+            match self.book.add_custom(&self.custom_name, &notes.join(" ")) {
+                Ok(()) => {
+                    let _ = std::fs::write(CUSTOM_SCALES_FILE, self.book.custom_text());
+                    self.status = format!("已保存自定义音阶 {}（{CUSTOM_SCALES_FILE}）", self.custom_name.trim());
+                }
+                Err(e) => self.status = format!("不能添加：{e}"),
+            }
+        }
+        for s in self.book.scales.iter().filter(|s| s.custom) {
+            let notes: Vec<_> = s.steps.iter().map(|&x| note_name(x, true)).collect();
+            ui.label(RichText::new(format!("{}：{}", s.name, notes.join(" "))).small());
+        }
+    }
+
+    fn center(&mut self, ui: &mut egui::Ui) {
+        let (cur, show, info) = self.position();
+        let n = self.chart.entries.len();
+        let e = &self.chart.entries[show];
+        let next = &self.chart.entries[(show + 1) % n];
+        let scale_name = self.chart.scale_name(&self.book, show).unwrap_or("").to_string();
+
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(&e.chord.symbol).size(54.0).strong());
+            ui.add_space(16.0);
+            ui.vertical(|ui| {
+                ui.add_space(8.0);
+                ui.label(RichText::new(&scale_name).size(20.0));
+                ui.label(RichText::new(format!("下一个：{}", next.chord.symbol)).size(20.0).weak());
+            });
+            ui.add_space(24.0);
+            ui.label(RichText::new(info).size(18.0));
+        });
+        ui.add_space(6.0);
+
+        // 和弦格子：每行 4 小节
+        let bpb = self.chart.beats_per_bar as f64;
+        let bars = (self.chart.total_beats() / bpb).ceil() as usize;
+        let mut clicked = None;
+        egui::Grid::new("chart-grid").spacing([4.0, 4.0]).show(ui, |ui| {
+            for bar in 0..bars {
+                let (b0, b1) = (bar as f64 * bpb, (bar + 1) as f64 * bpb);
+                ui.horizontal(|ui| {
+                    ui.set_min_width(170.0);
+                    ui.label(RichText::new(format!("{}", bar + 1)).small().weak());
+                    for (i, en) in self.chart.entries.iter().enumerate() {
+                        let starts_here = en.start >= b0 && en.start < b1;
+                        let continues = en.start < b0 && en.start + en.beats > b0;
+                        if !(starts_here || continues) {
+                            continue;
+                        }
+                        let text = if starts_here { en.chord.symbol.clone() } else { "%".into() };
+                        let mut rt = RichText::new(text).size(18.0);
+                        if Some(i) == cur {
+                            rt = rt.color(Color32::BLACK).background_color(C_CHORD);
+                        }
+                        if ui.selectable_label(i == self.selected, rt).clicked() {
+                            clicked = Some(i);
+                        }
+                    }
+                });
+                if bar % 4 == 3 {
+                    ui.end_row();
+                }
+            }
+        });
+        if let Some(i) = clicked {
+            self.selected = i;
+        }
+        ui.add_space(10.0);
+        self.keyboard(ui, show);
+    }
+
+    fn keyboard(&self, ui: &mut egui::Ui, idx: usize) {
+        let e = &self.chart.entries[idx];
+        let scale_name = self.chart.scale_name(&self.book, idx).unwrap_or("");
+        let Some(scale) = self.book.get(scale_name) else { return };
+        let voiced: Vec<u8> = voicing::voice(&e.chord, scale, self.chart.voicing_of(idx), 52);
+        let held: Vec<u8> = self.held.lock().unwrap().iter().copied().collect();
+        let (lo, hi) = (36u8, 84u8); // C2–C6
+        let is_black = |n: u8| matches!(n % 12, 1 | 3 | 6 | 8 | 10);
+        let whites: Vec<u8> = (lo..=hi).filter(|&n| !is_black(n)).collect();
+        let width = ui.available_width().min(1100.0);
+        let ww = width / whites.len() as f32;
+        let wh = ww * 5.0;
+        let (resp, painter) = ui.allocate_painter(Vec2::new(width, wh + 26.0), Sense::hover());
+        let top = resp.rect.top();
+        let x0 = resp.rect.left();
+        let color_of = |n: u8, base: Color32| match role(&e.chord, scale, n % 12) {
+            Role::ChordTone => C_CHORD,
+            Role::Tension => C_TENSION,
+            Role::Avoid => C_AVOID,
+            Role::Outside => base,
+        };
+        let mut white_x = std::collections::HashMap::new();
+        for (k, &n) in whites.iter().enumerate() {
+            let r = Rect::from_min_size(Pos2::new(x0 + k as f32 * ww, top), Vec2::new(ww - 1.0, wh));
+            painter.rect_filled(r, 3.0, color_of(n, Color32::from_gray(245)));
+            painter.rect_stroke(r, 3.0, Stroke::new(1.0, Color32::from_gray(90)), StrokeKind::Inside);
+            white_x.insert(n, r);
+            if n % 12 == 0 {
+                painter.text(
+                    Pos2::new(r.center().x, r.bottom() + 12.0),
+                    Align2::CENTER_CENTER,
+                    format!("C{}", n / 12 - 1),
+                    FontId::proportional(12.0),
+                    ui.visuals().text_color(),
+                );
+            }
+        }
+        let mut rects: Vec<(u8, Rect)> = white_x.iter().map(|(&n, &r)| (n, r)).collect();
+        for n in lo..=hi {
+            if !is_black(n) {
+                continue;
+            }
+            let left = white_x[&(n - 1)];
+            let r = Rect::from_center_size(
+                Pos2::new(left.right(), top + wh * 0.31),
+                Vec2::new(ww * 0.62, wh * 0.62),
+            );
+            let c = color_of(n, Color32::from_gray(25));
+            let c = if c == Color32::from_gray(25) { c } else { c.gamma_multiply(0.85) };
+            painter.rect_filled(r, 2.0, c);
+            painter.rect_stroke(r, 2.0, Stroke::new(1.0, Color32::BLACK), StrokeKind::Inside);
+            rects.push((n, r));
+        }
+        for (n, r) in rects {
+            if voiced.contains(&n) {
+                painter.circle_filled(Pos2::new(r.center().x, r.bottom() - ww * 0.4), ww * 0.18, Color32::from_gray(20));
+                if is_black(n) {
+                    painter.circle_filled(Pos2::new(r.center().x, r.bottom() - ww * 0.4), ww * 0.12, Color32::WHITE);
+                }
+            }
+            if held.contains(&n) {
+                painter.rect_stroke(r.shrink(1.0), 3.0, Stroke::new(4.0, C_HELD), StrokeKind::Inside);
+            }
+        }
+        ui.horizontal(|ui| {
+            ui.colored_label(C_CHORD, "■ 和弦音");
+            ui.colored_label(C_TENSION, "■ 张力音");
+            ui.colored_label(C_AVOID, "■ 避免音");
+            ui.label("● 伴奏 voicing");
+            ui.colored_label(C_HELD, "□ 你按的键");
+        });
+        if !held.is_empty() {
+            let s: Vec<String> = held
+                .iter()
+                .map(|&n| {
+                    let r = match role(&e.chord, scale, n % 12) {
+                        Role::ChordTone => "和弦音",
+                        Role::Tension => "张力音",
+                        Role::Avoid => "避免音",
+                        Role::Outside => "音阶外",
+                    };
+                    format!("{}{} {r}", note_name(n % 12, true), n / 12 - 1)
+                })
+                .collect();
+            ui.label(RichText::new(format!("你弹的：{}", s.join("  "))).size(18.0));
+        }
+    }
+
+    fn bottom_bar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label("MIDI 输入");
+            let name = self.midi_ports.get(self.midi_sel).cloned().unwrap_or_else(|| "（没有设备）".into());
+            egui::ComboBox::from_id_salt("midi").selected_text(name).show_ui(ui, |ui| {
+                for (k, p) in self.midi_ports.iter().enumerate() {
+                    ui.selectable_value(&mut self.midi_sel, k, p);
+                }
+            });
+            if ui.button("刷新").clicked() {
+                self.midi_ports = list_midi_inputs();
+            }
+            if self.midi_conn.is_some() {
+                if ui.button("断开").clicked() {
+                    self.midi_conn = None;
+                    self.held.lock().unwrap().clear();
+                }
+            } else if !self.midi_ports.is_empty() && ui.button("连接").clicked() {
+                let ctx = ui.ctx().clone();
+                self.connect_midi(&ctx);
+            }
+            ui.separator();
+            if let Err(e) = &self.sf {
+                ui.colored_label(C_AVOID, e);
+            }
+            ui.label(&self.status);
+        });
+    }
+}
+
+fn list_midi_inputs() -> Vec<String> {
+    let Ok(input) = midir::MidiInput::new("jazz-comp-trainer-list") else { return vec![] };
+    input.ports().iter().filter_map(|p| input.port_name(p).ok()).collect()
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if let Some(p) = &self.playing {
+            if p.pb.finished() {
+                self.playing = None;
+                self.status = "播放结束".into();
+            } else {
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(16));
+            }
+        }
+        egui::Panel::top("top").show_inside(ui, |ui| {
+            ui.add_space(4.0);
+            self.top_bar(ui);
+            ui.add_space(4.0);
+        });
+        egui::Panel::bottom("bottom").show_inside(ui, |ui| self.bottom_bar(ui));
+        egui::Panel::left("left").resizable(true).default_size(330.0).show_inside(ui, |ui| self.left_panel(ui));
+        egui::Panel::right("right").resizable(true).default_size(340.0).show_inside(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| self.right_panel(ui));
+        });
+        egui::CentralPanel::default_margins().show_inside(ui, |ui| self.center(ui));
+    }
+}
+
+pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default().with_inner_size([1400.0, 820.0]).with_title("jazz-comp-trainer"),
+        ..Default::default()
+    };
+    eframe::run_native("jazz-comp-trainer", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
+        .map_err(|e| format!("界面启动失败：{e}").into())
+}

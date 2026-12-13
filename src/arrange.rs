@@ -149,7 +149,7 @@ pub fn arrange(chart: &Chart, book: &ScaleBook, opt: &Options) -> (Vec<Note>, f6
         if opt.comp {
             for (i, e) in chart.entries.iter().enumerate() {
                 let scale = chart.scale_name(book, i).and_then(|s| book.get(s)).unwrap_or(&book.scales[0]);
-                let kind = voicing::options(&e.chord)[0];
+                let kind = chart.voicing_of(i);
                 let notes = voicing::voice(&e.chord, scale, kind, 52);
                 // 长和弦每小节一个节奏型
                 let mut s = 0.0;

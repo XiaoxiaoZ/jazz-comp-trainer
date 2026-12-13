@@ -21,6 +21,34 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// 写进和弦谱里的关键字。
+    pub fn key(self) -> String {
+        match self {
+            Kind::Root => "root".into(),
+            Kind::Inversion(n) => format!("inv{n}"),
+            Kind::RootlessA => "rootlessA".into(),
+            Kind::RootlessB => "rootlessB".into(),
+            Kind::ShellA => "shell137".into(),
+            Kind::ShellB => "shell173".into(),
+            Kind::Drop2 => "drop2".into(),
+        }
+    }
+
+    pub fn from_key(k: &str) -> Option<Kind> {
+        Some(match k.to_ascii_lowercase().as_str() {
+            "root" => Kind::Root,
+            "inv1" => Kind::Inversion(1),
+            "inv2" => Kind::Inversion(2),
+            "inv3" => Kind::Inversion(3),
+            "rootlessa" => Kind::RootlessA,
+            "rootlessb" => Kind::RootlessB,
+            "shell137" => Kind::ShellA,
+            "shell173" => Kind::ShellB,
+            "drop2" => Kind::Drop2,
+            _ => return None,
+        })
+    }
+
     pub fn label(self) -> String {
         match self {
             Kind::Root => "原位".into(),
