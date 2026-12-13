@@ -301,7 +301,35 @@ pub fn print_chart(path: &str) -> Result<(), Box<dyn std::error::Error>> {
         }
         let others: Vec<_> = book.candidates(&e.chord).iter().map(|s| s.name.clone()).filter(|n| n != name).collect();
         println!("第 {:>4} 拍  {:<10} 音阶 {:<16} {}", e.start, e.chord.symbol, name, marks);
-        println!("{:>19}可选：{}", "", others.join("、"));
+        println!("{:>19}可选音阶：{}", "", others.join("、"));
+        let vs: Vec<String> = crate::voicing::options(&e.chord)
+            .into_iter()
+            .map(|k| {
+                let notes: Vec<String> = crate::voicing::voice(&e.chord, scale, k, 50)
+                    .iter()
+                    .map(|&n| format!("{}{}", note_name(n % 12, true), n / 12 - 1))
+                    .collect();
+                format!("{} [{}]", k.label(), notes.join(" "))
+            })
+            .collect();
+        println!("{:>19}voicing：{}", "", vs.join("  "));
+    }
+    for (feel, label) in [(crate::bass::Feel::Walking, "Walking bass"), (crate::bass::Feel::TwoFeel, "2-feel bass")] {
+        println!("\n{label}（seed 1）：");
+        let line = crate::bass::generate(&chart, &book, feel, 1);
+        let bpb = chart.beats_per_bar as f64;
+        let mut bar = String::new();
+        let mut bar_no = 0;
+        for n in &line {
+            let b = (n.beat / bpb).floor() as usize;
+            if b != bar_no && !bar.is_empty() {
+                println!("  {:>3} | {bar}", bar_no + 1);
+                bar.clear();
+            }
+            bar_no = b;
+            bar += &format!("{:<5}", format!("{}{}", note_name(n.note % 12, true), n.note / 12 - 1));
+        }
+        println!("  {:>3} | {bar}", bar_no + 1);
     }
     Ok(())
 }

@@ -5,10 +5,12 @@
 //!   cargo run -- monitor [端口号]     监听输入端口，打印 note on/off（回车退出）
 //!   cargo run -- monitor [端口号] 20  监听 20 秒后自动退出
 
+mod bass;
 mod ble;
 mod strip;
 mod chart;
 mod theory;
+mod voicing;
 
 use std::error::Error;
 use std::io::{stdin, Write};
@@ -26,8 +28,8 @@ fn note_name(n: u8) -> String {
 }
 
 fn list_ports() -> Result<(), Box<dyn Error>> {
-    let input = MidiInput::new("jazz-practice-list-in")?;
-    let output = MidiOutput::new("jazz-practice-list-out")?;
+    let input = MidiInput::new("jazz-comp-trainer-list-in")?;
+    let output = MidiOutput::new("jazz-comp-trainer-list-out")?;
 
     let in_ports = input.ports();
     println!("MIDI 输入端口 ({} 个):", in_ports.len());
@@ -64,7 +66,7 @@ fn describe(msg: &[u8]) -> Option<String> {
 }
 
 fn monitor(port_index: Option<usize>, seconds: Option<u64>) -> Result<(), Box<dyn Error>> {
-    let mut input = MidiInput::new("jazz-practice-monitor")?;
+    let mut input = MidiInput::new("jazz-comp-trainer-monitor")?;
     // 只忽略 clock 和 active sensing（会刷屏）；sysex 保留，设备可能用它通信
     input.ignore(Ignore::TimeAndActiveSense);
 
@@ -80,7 +82,7 @@ fn monitor(port_index: Option<usize>, seconds: Option<u64>) -> Result<(), Box<dy
 
     let _conn = input.connect(
         port,
-        "jazz-practice-in",
+        "jazz-comp-trainer-in",
         |stamp_us, msg, _| {
             if let Some(text) = describe(msg) {
                 println!("{:>10.3}s  {text}", stamp_us as f64 / 1e6);
@@ -113,17 +115,17 @@ fn wait_enter(prompt: &str) -> Result<(), Box<dyn Error>> {
 
 /// 往琴的 MIDI 输出口发音符，逐步观察哪种消息能点亮键灯。
 fn lights(from_channel: Option<u8>) -> Result<(), Box<dyn Error>> {
-    let output = MidiOutput::new("jazz-practice-lights")?;
+    let output = MidiOutput::new("jazz-comp-trainer-lights")?;
     let ports = output.ports();
     let port = ports
         .iter()
         .find(|p| output.port_name(p).map_or(false, |n| n.contains("EASYPLAY")))
         .ok_or("没找到名字含 EASYPLAY 的输出端口")?;
     println!("输出端口: {}", output.port_name(port)?);
-    let mut out = output.connect(port, "jazz-practice-lights-out")?;
+    let mut out = output.connect(port, "jazz-comp-trainer-lights-out")?;
 
     // 同时监听输入，看琴会不会回发什么
-    let mut input = MidiInput::new("jazz-practice-lights-in")?;
+    let mut input = MidiInput::new("jazz-comp-trainer-lights-in")?;
     input.ignore(Ignore::TimeAndActiveSense);
     let in_port = input
         .ports()
@@ -132,7 +134,7 @@ fn lights(from_channel: Option<u8>) -> Result<(), Box<dyn Error>> {
     let _in_conn = match in_port {
         Some(p) => Some(input.connect(
             &p,
-            "jazz-practice-lights-in",
+            "jazz-comp-trainer-lights-in",
             |_, msg, _| {
                 if let Some(text) = describe(msg) {
                     println!("    <- 琴回发: {text}");
@@ -232,7 +234,7 @@ fn main() {
         Some("strip-test") => strip::test(),
         Some("chart") => match args.get(1) {
             Some(p) => chart::print_chart(p),
-            None => Err("用法：jazz-practice chart <和弦谱文件>".into()),
+            None => Err("用法：jazz-comp-trainer chart <和弦谱文件>".into()),
         },
         Some("lights") => lights(args.get(1).and_then(|s| s.parse().ok())),
         _ => list_ports(),

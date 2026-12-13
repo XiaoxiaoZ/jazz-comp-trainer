@@ -1,7 +1,7 @@
 # piano_leds.py —— M5Stack Core（UIFlow 1.12 MicroPython）驱动钢琴上方的 WS2812 灯带。
 #
 # 装法：python tools/m5tool.py put piano_leds.py /flash/piano_leds.py（用 M5code 仓库里的工具）
-# 启动：电脑端 `jazz-practice strip-test` 会自动 Ctrl-C 停掉桌宠、进 raw REPL、运行 main()。
+# 启动：电脑端 `jazz-comp-trainer strip-test` 会自动 Ctrl-C 停掉桌宠、进 raw REPL、运行 main()。
 #       M5 一重启就回到原来的桌宠（/flash/main.py 不动）。
 #
 # 串口协议（每行一条命令，ASCII，115200）：

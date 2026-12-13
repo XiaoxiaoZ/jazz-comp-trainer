@@ -1,4 +1,6 @@
-# 爵士即兴练习器（和弦进行 + 分层亮灯）
+# jazz-comp-trainer：爵士伴奏练习软件
+
+（项目最初叫 jazz-practice，是"和弦进行 + 分层亮灯"练习器，后转为伴奏练习软件，见下。）
 
 ## 方向（2026-12-13 定）：伴奏练习软件
 不再依赖实体灯。做一个同类于 iReal Pro 的原创练习软件（界面、名字、曲库都是自己的）：
@@ -14,7 +16,9 @@
   按和弦给音阶候选（第一个是默认）、自定义音阶（以 C 为根写音名，可存成文本再读回）、
   音的角色（和弦音 / 张力音 / 避免音 = 高于和弦音半音，属七的 b9 除外 / 音阶外）
 - `src/chart.rs`：和弦谱格式（见文件头），`%` 重复，一小节可写多个和弦平分
-- 查看：`jazz-practice chart charts/ii-V-I.txt`
+- `src/voicing.rs`：voicing 选项（rootless A/B、shell 1-3-7 / 1-7-3、drop 2、原位、各转位），9/13 度按所选音阶取（如 altered 上自动用 b9、b13）
+- `src/bass.rs`：walking bass / 2-feel。每个和弦第一拍弹根音（斜线和弦弹低音），最后一拍用接近音（半音、五度、音阶级进）引向下一个根音，中间拍走和弦音/音阶音；音域 E1–G3，不出现大跳；同一 seed 结果固定
+- 查看：`jazz-comp-trainer chart charts/ii-V-I.txt`（每个和弦的音阶、角色、所有 voicing，以及 walking / 2-feel bass）
 
 ## 目标（最初设想）
 - 按写好的和弦进行播放，带 swing 节拍
@@ -79,4 +83,4 @@ EasyPlay 的键灯无法由外部控制（见上），改为在雅马哈电钢�
 - `device/piano_leds.py`：M5 上的 MicroPython 程序，串口一行一条命令（C/R/B/S/?/Q，见文件头），带总电流上限。
   用 M5code 仓库的工具装到 `/flash/piano_leds.py`；不改桌宠的 `main.py`，M5 重启即回到桌宠。
 - `src/strip.rs`：键位几何（后沿处 C–E 五等分、F–B 七等分）→ 灯号，两点校准（最低/最高键对准的灯号），串口驱动。
-- `jazz-practice strip-test`：逐键走一遍 A0→C8，再显示一个分层示例。
+- `jazz-comp-trainer strip-test`：逐键走一遍 A0→C8，再显示一个分层示例。
