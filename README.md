@@ -49,3 +49,18 @@ cargo run -- monitor [端口号] 20   # 监听 20 秒后退出
 1. 用 midir 列出 Windows 上所有 MIDI 输入/输出端口，确认硬件被识别
 2. 打印按键的 note on/off
 3. 写 core 和屏幕模拟器
+
+## 实体灯：WS2812 灯带 + M5Stack Core（选定方案）
+EasyPlay 的键灯无法由外部控制（见上），改为在雅马哈电钢琴后沿贴一条 WS2812B 灯带，由 M5Stack Core 驱动。
+
+**采购清单**：WS2812B 144 灯/米 5V 灯带 2 m（88 键约需 1.22 m / 176 颗）；5V 4A 电源；330 Ω 电阻（串在数据线）；
+1000 µF/10 V 电容（并在灯带电源）；杜邦线或 Grove 线；可选带乳白扩散罩的铝槽。
+
+**接线**：灯带 DIN ← 330 Ω ← M5 Port C 的 GPIO17（先拔掉原来的 RGB 单元）；灯带 5V/GND 接外部电源；
+**电源 GND 和 M5 的 GND 要连在一起**；不要用 M5 给灯带供电。
+
+**软件**：
+- `device/piano_leds.py`：M5 上的 MicroPython 程序，串口一行一条命令（C/R/B/S/?/Q，见文件头），带总电流上限。
+  用 M5code 仓库的工具装到 `/flash/piano_leds.py`；不改桌宠的 `main.py`，M5 重启即回到桌宠。
+- `src/strip.rs`：键位几何（后沿处 C–E 五等分、F–B 七等分）→ 灯号，两点校准（最低/最高键对准的灯号），串口驱动。
+- `jazz-practice strip-test`：逐键走一遍 A0→C8，再显示一个分层示例。

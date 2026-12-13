@@ -6,6 +6,7 @@
 //!   cargo run -- monitor [端口号] 20  监听 20 秒后自动退出
 
 mod ble;
+mod strip;
 
 use std::error::Error;
 use std::io::{stdin, Write};
@@ -226,6 +227,7 @@ fn main() {
         Some("ble-light-read") => tokio::runtime::Runtime::new()
             .map_err(|e| e.into())
             .and_then(|rt| rt.block_on(ble::light_read_probe())),
+        Some("strip-test") => strip::test(),
         Some("lights") => lights(args.get(1).and_then(|s| s.parse().ok())),
         _ => list_ports(),
     };
