@@ -172,6 +172,11 @@ fn lights(from_channel: Option<u8>) -> Result<(), Box<dyn Error>> {
 
     println!("7. 逐个通道 {first_ch}..16 发 C5，每个 1 秒：");
     for ch in first_ch..=16u8 {
+        if ch == 10 {
+            // EasyPlay2 Pro 收到 ch10 的 Note On 会从 USB 掉线（已复现 2 次）
+            println!("   ch10 跳过（会让琴掉线）");
+            continue;
+        }
         println!("   ch{ch}");
         send(&on(ch, 72, 127))?;
         pause(1000);
