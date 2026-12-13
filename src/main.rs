@@ -107,7 +107,7 @@ fn wait_enter(prompt: &str) -> Result<(), Box<dyn Error>> {
 }
 
 /// 往琴的 MIDI 输出口发音符，逐步观察哪种消息能点亮键灯。
-fn lights() -> Result<(), Box<dyn Error>> {
+fn lights(from_channel: Option<u8>) -> Result<(), Box<dyn Error>> {
     let output = MidiOutput::new("jazz-practice-lights")?;
     let ports = output.ports();
     let port = ports
@@ -156,7 +156,10 @@ fn lights() -> Result<(), Box<dyn Error>> {
         ("5. ch16  C5 vel80", 16, &[72][..], 80),
         ("6. ch16  Cmaj7 (C5 E5 G5 B5) vel127", 16, &[72, 76, 79, 83][..], 127),
     ];
-    for (label, ch, notes, vel) in held {
+    // 给了起始通道就跳过 1–6 步，直接从第 7 步该通道开始
+    let first_ch = from_channel.unwrap_or(1).clamp(1, 16);
+    let held = if from_channel.is_some() { &held[..0] } else { &held[..] };
+    for &(label, ch, notes, vel) in held {
         for &n in notes {
             send(&on(ch, n, vel))?;
         }
@@ -167,8 +170,8 @@ fn lights() -> Result<(), Box<dyn Error>> {
         pause(200);
     }
 
-    println!("7. 逐个通道 1..16 发 C5，每个 1 秒：");
-    for ch in 1..=16u8 {
+    println!("7. 逐个通道 {first_ch}..16 发 C5，每个 1 秒：");
+    for ch in first_ch..=16u8 {
         println!("   ch{ch}");
         send(&on(ch, 72, 127))?;
         pause(1000);
@@ -198,7 +201,7 @@ fn main() {
             args.get(1).and_then(|s| s.parse().ok()),
             args.get(2).and_then(|s| s.parse().ok()),
         ),
-        Some("lights") => lights(),
+        Some("lights") => lights(args.get(1).and_then(|s| s.parse().ok())),
         _ => list_ports(),
     };
     if let Err(e) = result {
