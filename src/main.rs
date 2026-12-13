@@ -217,6 +217,9 @@ fn main() {
         Some("ble-guided") => tokio::runtime::Runtime::new()
             .map_err(|e| e.into())
             .and_then(|rt| rt.block_on(ble::listen(None, true))),
+        Some("ble-info") => tokio::runtime::Runtime::new()
+            .map_err(|e| e.into())
+            .and_then(|rt| rt.block_on(ble::device_info())),
         Some("lights") => lights(args.get(1).and_then(|s| s.parse().ok())),
         _ => list_ports(),
     };

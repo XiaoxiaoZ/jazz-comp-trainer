@@ -256,3 +256,154 @@ pub async fn scan(seconds: u64) -> Result<(), Box<dyn Error>> {
     }
     Ok(())
 }
+
+// ---------------------------------------------------------------------------
+// 私有协议（见 captures/2026-12-13-private-protocol.md）
+// 写入只放行白名单里的命令；OTA（0xB3/1）等一律不发。
+
+const PRIV_SERVICE: Uuid = Uuid::from_u128(0xfedcba98_7654_3210_f0de_bc9a78563412);
+const PRIV_CHAR: Uuid = Uuid::from_u128(0xddeeff12_3456_7890_8967_452301efcdab);
+
+/// 允许发送的 (cmdType, cmd)。
+const WRITE_ALLOWLIST: &[(u8, u8)] = &[(0xB1, 1)];
+
+pub fn crc8(b: &[u8]) -> u8 {
+    let mut s: u8 = 0;
+    for &x in b {
+        s ^= x;
+        for _ in 0..8 {
+            s = if s & 0x80 != 0 { (s << 1) ^ 0x07 } else { s << 1 };
+        }
+    }
+    s
+}
+
+/// 按官方页面的方式组帧（App→设备，方向 0x12）。
+pub fn build_frame(seq: u8, cmd_type: u8, cmd: u8, need_ack: bool, payload: &[u8]) -> Vec<u8> {
+    let len = 14 + payload.len();
+    let mut h = vec![0u8; len + 1];
+    h[0] = 0x55;
+    h[1] = 0x01;
+    h[2] = 0xA6;
+    h[3] = seq;
+    h[4..8].copy_from_slice(&(len as u32).to_le_bytes());
+    h[9] = 0x12;
+    h[10] = cmd_type;
+    h[11] = cmd;
+    h[12] = if need_ack { 3 } else { 2 };
+    h[14..len].copy_from_slice(payload);
+    h[8] = crc8(&h[0..8]);
+    h[len] = crc8(&h[0..len]);
+    h
+}
+
+fn cstr(b: &[u8]) -> String {
+    let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
+    String::from_utf8_lossy(&b[..end]).trim().to_string()
+}
+
+async fn connect_easyplay() -> Result<(String, Peripheral), Box<dyn Error>> {
+    let manager = Manager::new().await?;
+    let adapter = manager.adapters().await?.into_iter().next().ok_or("没有蓝牙适配器")?;
+    adapter.start_scan(ScanFilter::default()).await?;
+    let mut found = None;
+    for _ in 0..30 {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        for p in adapter.peripherals().await? {
+            if let Some(props) = p.properties().await? {
+                let name = props.local_name.clone().unwrap_or_default();
+                if looks_like_easyplay(&name, &props.services) {
+                    found = Some((name, p));
+                }
+            }
+        }
+        if found.is_some() {
+            break;
+        }
+    }
+    adapter.stop_scan().await?;
+    let (name, p) = found.ok_or("没找到 EasyPlay")?;
+    println!("连接 {name} ……");
+    p.connect().await?;
+    p.discover_services().await?;
+    Ok((name, p))
+}
+
+/// 发一条白名单里的请求，收 3 秒内私有特征上的全部回包并打印。
+async fn priv_request(p: &Peripheral, cmd_type: u8, cmd: u8, payload: &[u8]) -> Result<Vec<Vec<u8>>, Box<dyn Error>> {
+    use btleplug::api::WriteType;
+    use futures::StreamExt;
+
+    if !WRITE_ALLOWLIST.contains(&(cmd_type, cmd)) {
+        return Err(format!("命令 0x{cmd_type:02X}/{cmd} 不在白名单里，拒绝发送").into());
+    }
+    let ch = p
+        .characteristics()
+        .into_iter()
+        .find(|c| c.uuid == PRIV_CHAR && c.service_uuid == PRIV_SERVICE)
+        .ok_or("琴上没有私有特征")?;
+    p.subscribe(&ch).await?;
+    let mut stream = p.notifications().await?;
+
+    let frame = build_frame(1, cmd_type, cmd, true, payload);
+    println!("发送 -> {}", show_bytes(&frame));
+    p.write(&ch, &frame, WriteType::WithResponse).await?;
+
+    let mut got = Vec::new();
+    let _ = tokio::time::timeout(Duration::from_secs(3), async {
+        while let Some(n) = stream.next().await {
+            if n.uuid == PRIV_CHAR {
+                println!("收到 <- {}", show_bytes(&n.value));
+                got.push(n.value);
+            }
+        }
+    })
+    .await;
+    Ok(got)
+}
+
+/// 读设备信息（0xB1/1），和官方支持页点"连接"时发的是同一条。
+pub async fn device_info() -> Result<(), Box<dyn Error>> {
+    let (_name, p) = connect_easyplay().await?;
+    let replies = priv_request(&p, 0xB1, 1, &[]).await?;
+    // 回包可能被拆成多段通知，拼起来再按帧切
+    let all: Vec<u8> = replies.concat();
+    let mut i = 0;
+    while i + 15 <= all.len() {
+        if all[i] != 0x55 {
+            i += 1;
+            continue;
+        }
+        let len = u32::from_le_bytes(all[i + 4..i + 8].try_into().unwrap()) as usize;
+        if len < 14 || i + len + 1 > all.len() {
+            break;
+        }
+        let f = &all[i..=i + len];
+        let ok = crc8(&f[0..8]) == f[8] && crc8(&f[0..len]) == f[len];
+        println!(
+            "\n帧: cmdType 0x{:02X} cmd {} packType {}  CRC {}",
+            f[10], f[11], f[12], if ok { "对" } else { "错" }
+        );
+        let pl = &f[14..len];
+        if f[10] == 0xB1 && f[12] == 0 && !pl.is_empty() {
+            let fw_len = if pl.len() >= 82 { 16 } else { 8 };
+            let u = 41 + fw_len;
+            println!("  结果码  {}", pl[0]);
+            if pl.len() > u {
+                println!("  型号    {}", cstr(&pl[1..17]));
+                println!("  序列号  （不显示）");
+                println!("  固件    {}", cstr(&pl[41..41 + fw_len]));
+                println!("  电量    {}%", pl[u]);
+                if pl.len() >= u + 9 {
+                    println!("  硬件    {}", cstr(&pl[u + 1..u + 9]));
+                }
+                if pl.len() >= u + 25 {
+                    println!("  SKU     {}", cstr(&pl[u + 9..u + 25]));
+                }
+            }
+        }
+        i += len + 1;
+    }
+    p.disconnect().await?;
+    Ok(())
+}
