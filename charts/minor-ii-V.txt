@@ -1,0 +1,3 @@
+title: minor ii-V and turnaround
+key: C   tempo: 160
+Dm7b5 G7b9 | Cm6 | Am7b5 D7alt | Gm7 C7 | Fmaj7#11 | % |

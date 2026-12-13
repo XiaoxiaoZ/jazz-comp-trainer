@@ -7,6 +7,8 @@
 
 mod ble;
 mod strip;
+mod chart;
+mod theory;
 
 use std::error::Error;
 use std::io::{stdin, Write};
@@ -228,6 +230,10 @@ fn main() {
             .map_err(|e| e.into())
             .and_then(|rt| rt.block_on(ble::light_read_probe())),
         Some("strip-test") => strip::test(),
+        Some("chart") => match args.get(1) {
+            Some(p) => chart::print_chart(p),
+            None => Err("用法：jazz-practice chart <和弦谱文件>".into()),
+        },
         Some("lights") => lights(args.get(1).and_then(|s| s.parse().ok())),
         _ => list_ports(),
     };
