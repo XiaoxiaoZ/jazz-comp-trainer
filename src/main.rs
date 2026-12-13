@@ -220,6 +220,12 @@ fn main() {
         Some("ble-info") => tokio::runtime::Runtime::new()
             .map_err(|e| e.into())
             .and_then(|rt| rt.block_on(ble::device_info())),
+        Some("ble-light-probe") => tokio::runtime::Runtime::new()
+            .map_err(|e| e.into())
+            .and_then(|rt| rt.block_on(ble::light_toggle_probe())),
+        Some("ble-light-read") => tokio::runtime::Runtime::new()
+            .map_err(|e| e.into())
+            .and_then(|rt| rt.block_on(ble::light_read_probe())),
         Some("lights") => lights(args.get(1).and_then(|s| s.parse().ok())),
         _ => list_ports(),
     };

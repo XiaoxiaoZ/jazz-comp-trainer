@@ -264,8 +264,18 @@ pub async fn scan(seconds: u64) -> Result<(), Box<dyn Error>> {
 const PRIV_SERVICE: Uuid = Uuid::from_u128(0xfedcba98_7654_3210_f0de_bc9a78563412);
 const PRIV_CHAR: Uuid = Uuid::from_u128(0xddeeff12_3456_7890_8967_452301efcdab);
 
-/// 允许发送的 (cmdType, cmd)。
-const WRITE_ALLOWLIST: &[(u8, u8)] = &[(0xB1, 1)];
+/// 允许发送的命令：读设备信息；以及把琴自己上报过的灯开关设置原样发回（0xB4/6，01 0F 00|64）。
+fn allowed(cmd_type: u8, cmd: u8, payload: &[u8]) -> bool {
+    match (cmd_type, cmd) {
+        (0xB1, 1) => payload.is_empty(),
+        // 只碰设置项 0x0F（灯开关），值只能是 00 或 64
+        (0xB4, 6) => matches!(
+            payload,
+            [0x01 | 0x00 | 0x02, 0x0F, 0x00 | 0x64] | [0x0F, 0x00 | 0x64] | [0x01 | 0x02, 0x0F]
+        ),
+        _ => false,
+    }
+}
 
 pub fn crc8(b: &[u8]) -> u8 {
     let mut s: u8 = 0;
@@ -330,11 +340,11 @@ async fn connect_easyplay() -> Result<(String, Peripheral), Box<dyn Error>> {
 }
 
 /// 发一条白名单里的请求，收 3 秒内私有特征上的全部回包并打印。
-async fn priv_request(p: &Peripheral, cmd_type: u8, cmd: u8, payload: &[u8]) -> Result<Vec<Vec<u8>>, Box<dyn Error>> {
+async fn priv_request(p: &Peripheral, seq: u8, cmd_type: u8, cmd: u8, payload: &[u8]) -> Result<Vec<Vec<u8>>, Box<dyn Error>> {
     use btleplug::api::WriteType;
     use futures::StreamExt;
 
-    if !WRITE_ALLOWLIST.contains(&(cmd_type, cmd)) {
+    if !allowed(cmd_type, cmd, payload) {
         return Err(format!("命令 0x{cmd_type:02X}/{cmd} 不在白名单里，拒绝发送").into());
     }
     let ch = p
@@ -342,10 +352,12 @@ async fn priv_request(p: &Peripheral, cmd_type: u8, cmd: u8, payload: &[u8]) -> 
         .into_iter()
         .find(|c| c.uuid == PRIV_CHAR && c.service_uuid == PRIV_SERVICE)
         .ok_or("琴上没有私有特征")?;
-    p.subscribe(&ch).await?;
+    if let Err(e) = p.subscribe(&ch).await {
+        println!("（订阅提示：{e}）");
+    }
     let mut stream = p.notifications().await?;
 
-    let frame = build_frame(1, cmd_type, cmd, true, payload);
+    let frame = build_frame(seq, cmd_type, cmd, true, payload);
     println!("发送 -> {}", show_bytes(&frame));
     p.write(&ch, &frame, WriteType::WithResponse).await?;
 
@@ -365,7 +377,7 @@ async fn priv_request(p: &Peripheral, cmd_type: u8, cmd: u8, payload: &[u8]) -> 
 /// 读设备信息（0xB1/1），和官方支持页点"连接"时发的是同一条。
 pub async fn device_info() -> Result<(), Box<dyn Error>> {
     let (_name, p) = connect_easyplay().await?;
-    let replies = priv_request(&p, 0xB1, 1, &[]).await?;
+    let replies = priv_request(&p, 1, 0xB1, 1, &[]).await?;
     // 回包可能被拆成多段通知，拼起来再按帧切
     let all: Vec<u8> = replies.concat();
     let mut i = 0;
@@ -403,6 +415,72 @@ pub async fn device_info() -> Result<(), Box<dyn Error>> {
             }
         }
         i += len + 1;
+    }
+    p.disconnect().await?;
+    Ok(())
+}
+
+/// 把收到的字节按帧切开，逐帧打印 cmdType/cmd/packType/payload。
+fn print_frames(all: &[u8]) {
+    let mut i = 0;
+    while i + 15 <= all.len() {
+        if all[i] != 0x55 {
+            i += 1;
+            continue;
+        }
+        let len = u32::from_le_bytes(all[i + 4..i + 8].try_into().unwrap()) as usize;
+        if len < 14 || i + len + 1 > all.len() {
+            break;
+        }
+        let f = &all[i..=i + len];
+        let ok = crc8(&f[0..8]) == f[8] && crc8(&f[0..len]) == f[len];
+        println!(
+            "  帧: 方向 0x{:02X} cmdType 0x{:02X} cmd {} packType {} CRC {} payload [{}]",
+            f[9], f[10], f[11], f[12], if ok { "对" } else { "错" },
+            f[14..len].iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(" ")
+        );
+        i += len + 1;
+    }
+}
+
+/// 试探：用几种写法发"灯开关=关"，遇到结果码 0 就立刻发对应的"开"并停止。
+pub async fn light_toggle_probe() -> Result<(), Box<dyn Error>> {
+    let (_name, p) = connect_easyplay().await?;
+    let variants: &[(&[u8], &[u8])] = &[
+        (&[0x01, 0x0F, 0x00], &[0x01, 0x0F, 0x64]),
+        (&[0x0F, 0x00], &[0x0F, 0x64]),
+        (&[0x00, 0x0F, 0x00], &[0x00, 0x0F, 0x64]),
+        (&[0x02, 0x0F, 0x00], &[0x02, 0x0F, 0x64]),
+    ];
+    let mut seq = 1u8;
+    for (off, on) in variants {
+        println!("\n== 关灯写法 {:02X?}", off);
+        let r = priv_request(&p, seq, 0xB4, 6, off).await?;
+        seq += 1;
+        let all = r.concat();
+        print_frames(&all);
+        let ok = all.len() > 15 && all[10] == 0xB4 && all[12] == 0 && all[14] == 0;
+        if ok {
+            println!("  ★ 被接受。4 秒后用同样写法开灯");
+            tokio::time::sleep(Duration::from_secs(4)).await;
+            let r = priv_request(&p, seq, 0xB4, 6, on).await?;
+            print_frames(&r.concat());
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(800)).await;
+    }
+    p.disconnect().await?;
+    Ok(())
+}
+
+/// 试探：只带设置项 0x0F、不带值，看是不是"读取"。
+pub async fn light_read_probe() -> Result<(), Box<dyn Error>> {
+    let (_name, p) = connect_easyplay().await?;
+    for (seq, pl) in [(1u8, [0x01u8, 0x0F]), (2, [0x02, 0x0F])] {
+        println!("\n== 0xB4/6 payload {:02X?}", pl);
+        let r = priv_request(&p, seq, 0xB4, 6, &pl).await?;
+        print_frames(&r.concat());
+        tokio::time::sleep(Duration::from_millis(800)).await;
     }
     p.disconnect().await?;
     Ok(())
