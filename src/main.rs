@@ -213,7 +213,10 @@ fn main() {
             .and_then(|rt| rt.block_on(ble::scan(args.get(1).and_then(|s| s.parse().ok()).unwrap_or(10)))),
         Some("ble-listen") => tokio::runtime::Runtime::new()
             .map_err(|e| e.into())
-            .and_then(|rt| rt.block_on(ble::listen(args.get(1).and_then(|s| s.parse().ok())))),
+            .and_then(|rt| rt.block_on(ble::listen(args.get(1).and_then(|s| s.parse().ok()), false))),
+        Some("ble-guided") => tokio::runtime::Runtime::new()
+            .map_err(|e| e.into())
+            .and_then(|rt| rt.block_on(ble::listen(None, true))),
         Some("lights") => lights(args.get(1).and_then(|s| s.parse().ok())),
         _ => list_ports(),
     };

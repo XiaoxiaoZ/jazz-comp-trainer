@@ -75,7 +75,70 @@ async fn dump(p: &Peripheral) -> Result<(), Box<dyn Error>> {
 }
 
 /// 只订阅通知（不写入）：连上琴，打印 BLE-MIDI 和厂商私有特征上琴主动发出的数据。
-pub async fn listen(seconds: Option<u64>) -> Result<(), Box<dyn Error>> {
+const GUIDED_STEPS: &[&str] = &[
+    "什么都别动（基准）",
+    "在菜单里把灯【关掉】",
+    "在菜单里把灯【打开】",
+    "只转【左】旋钮几格",
+    "只转【右】旋钮几格",
+    "按一次 Shortcut 键（切灯效）",
+    "再按一次 Shortcut 键",
+    "按几个琴键",
+];
+
+/// 引导式监听：一步一个操作，回车进入下一步；私有包全文打印，MIDI 只计数。
+async fn guided_session(
+    p: &Peripheral,
+    labels: &std::collections::HashMap<Uuid, &'static str>,
+) -> Result<(), Box<dyn Error>> {
+    use futures::StreamExt;
+    use std::sync::{Arc, Mutex};
+
+    // 后台收通知，放进共享缓冲
+    let buf: Arc<Mutex<Vec<(&'static str, Vec<u8>)>>> = Arc::default();
+    let mut stream = p.notifications().await?;
+    let labels = labels.clone();
+    let sink = buf.clone();
+    tokio::spawn(async move {
+        while let Some(n) = stream.next().await {
+            let l = labels.get(&n.uuid).copied().unwrap_or("?");
+            sink.lock().unwrap().push((l, n.value));
+        }
+    });
+
+    // 回车用阻塞线程读，通过通道送回
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    std::thread::spawn(move || loop {
+        let mut s = String::new();
+        if std::io::stdin().read_line(&mut s).is_err() || tx.send(()).is_err() {
+            break;
+        }
+    });
+
+    let mut log = String::new();
+    println!("\n每步：先看提示 → 在琴上做 → 回到这里按回车。\n");
+    for (i, step) in GUIDED_STEPS.iter().enumerate() {
+        println!("第 {} 步：{step}，做完按回车", i + 1);
+        buf.lock().unwrap().clear();
+        rx.recv().await;
+        tokio::time::sleep(Duration::from_millis(300)).await; // 收尾的包
+        let got: Vec<_> = std::mem::take(&mut *buf.lock().unwrap());
+        let midi = got.iter().filter(|(l, _)| *l == "MIDI").count();
+        let mut text = format!("== 第 {} 步：{step}  （MIDI 包 {midi} 个）\n", i + 1);
+        for (l, v) in got.iter().filter(|(l, _)| *l != "MIDI") {
+            text += &format!("   [{l}] {}\n", show_bytes(v));
+        }
+        print!("{text}");
+        log += &text;
+    }
+    let path = format!("ble-guided-{}.txt", std::process::id());
+    std::fs::write(&path, &log)?;
+    println!("\n结果已存到 {path}");
+    p.disconnect().await?;
+    Ok(())
+}
+
+pub async fn listen(seconds: Option<u64>, guided: bool) -> Result<(), Box<dyn Error>> {
     use futures::StreamExt;
 
     let manager = Manager::new().await?;
@@ -117,6 +180,10 @@ pub async fn listen(seconds: Option<u64>) -> Result<(), Box<dyn Error>> {
                 Err(e) => println!("订阅失败 [{label}] {}: {e}", ch.uuid),
             }
         }
+    }
+
+    if guided {
+        return guided_session(&p, &labels).await;
     }
 
     let start = std::time::Instant::now();
