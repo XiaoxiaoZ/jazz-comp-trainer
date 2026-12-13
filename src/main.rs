@@ -236,7 +236,8 @@ fn main() {
             .and_then(|rt| rt.block_on(ble::light_read_probe())),
         Some("strip-test") => strip::test(),
         Some("play") => arrange::play_cmd(&args[1..]),
-        None | Some("gui") => gui::run(),
+        None => gui::run(None),
+        Some("gui") => gui::run(args.get(1).cloned()),
         Some("ports") => list_ports(),
         Some("chart") => match args.get(1) {
             Some(p) => chart::print_chart(p),

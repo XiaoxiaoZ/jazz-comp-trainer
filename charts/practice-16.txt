@@ -1,0 +1,6 @@
+title: 16-bar practice (ii-V in several keys)
+key: C   tempo: 150   swing: 0.62
+Dm7 | G7 : altered | Cmaj7 | % |
+Fm7 | Bb7 | Ebmaj7 | % |
+Am7b5 | D7 : phrygian dominant | Gm7 | C7 |
+Fmaj7 : lydian | Bb7 : lydian dominant | Em7 A7alt | Dm7 G7 |

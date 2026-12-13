@@ -68,7 +68,7 @@ fn setup_fonts(ctx: &egui::Context) {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, path: Option<String>) -> Self {
         setup_fonts(&cc.egui_ctx);
         let mut book = ScaleBook::default();
         let mut status = String::new();
@@ -78,7 +78,7 @@ impl App {
                 Err(e) => status = format!("{CUSTOM_SCALES_FILE} 有误：{e}"),
             }
         }
-        let path = "charts/ii-V-I.txt".to_string();
+        let path = path.unwrap_or_else(|| "charts/ii-V-I.txt".to_string());
         let text = std::fs::read_to_string(&path).unwrap_or_else(|_| DEFAULT_CHART.to_string());
         let chart = parse_chart(&text, &book).or_else(|_| parse_chart(DEFAULT_CHART, &book)).unwrap();
         let sf = arrange::find_soundfont().and_then(|p| audio::load_soundfont(&p).map_err(|e| e.to_string()));
@@ -411,37 +411,69 @@ impl App {
         });
         ui.add_space(6.0);
 
-        // 和弦格子：每行 4 小节
+        // 和弦谱：像纸面谱一样，每行 4 小节的方框
         let bpb = self.chart.beats_per_bar as f64;
         let bars = (self.chart.total_beats() / bpb).ceil() as usize;
         let mut clicked = None;
-        egui::Grid::new("chart-grid").spacing([4.0, 4.0]).show(ui, |ui| {
-            for bar in 0..bars {
-                let (b0, b1) = (bar as f64 * bpb, (bar + 1) as f64 * bpb);
-                ui.horizontal(|ui| {
-                    ui.set_min_width(170.0);
-                    ui.label(RichText::new(format!("{}", bar + 1)).small().weak());
-                    for (i, en) in self.chart.entries.iter().enumerate() {
-                        let starts_here = en.start >= b0 && en.start < b1;
-                        let continues = en.start < b0 && en.start + en.beats > b0;
-                        if !(starts_here || continues) {
-                            continue;
-                        }
-                        let text = if starts_here { en.chord.symbol.clone() } else { "%".into() };
-                        let mut rt = RichText::new(text).size(18.0);
-                        if Some(i) == cur {
-                            rt = rt.color(Color32::BLACK).background_color(C_CHORD);
-                        }
-                        if ui.selectable_label(i == self.selected, rt).clicked() {
-                            clicked = Some(i);
-                        }
+        let width = ui.available_width().min(1100.0);
+        let cell_w = width / 4.0;
+        let cell_h = 78.0;
+        let rows = bars.div_ceil(4);
+        let (resp, painter) = ui.allocate_painter(Vec2::new(width, rows as f32 * cell_h), Sense::click());
+        let origin = resp.rect.min;
+        let ink = ui.visuals().text_color();
+        let paper = if ui.visuals().dark_mode { Color32::from_gray(30) } else { Color32::from_rgb(253, 251, 245) };
+        painter.rect_filled(resp.rect, 4.0, paper);
+        let click_pos = if resp.clicked() { resp.interact_pointer_pos() } else { None };
+        for bar in 0..bars {
+            let (row, col) = (bar / 4, bar % 4);
+            let r = Rect::from_min_size(
+                Pos2::new(origin.x + col as f32 * cell_w, origin.y + row as f32 * cell_h),
+                Vec2::new(cell_w, cell_h),
+            );
+            let (b0, b1) = (bar as f64 * bpb, (bar + 1) as f64 * bpb);
+            for (i, en) in self.chart.entries.iter().enumerate() {
+                let (s0, s1) = (en.start.max(b0), (en.start + en.beats).min(b1));
+                if s1 <= s0 {
+                    continue;
+                }
+                let sub = Rect::from_x_y_ranges(
+                    (r.left() + ((s0 - b0) / bpb) as f32 * cell_w)..=(r.left() + ((s1 - b0) / bpb) as f32 * cell_w),
+                    r.y_range(),
+                );
+                if Some(i) == cur {
+                    painter.rect_filled(sub.shrink(3.0), 4.0, C_CHORD.gamma_multiply(0.55));
+                } else if i == self.selected && self.playing.is_none() {
+                    painter.rect_filled(sub.shrink(3.0), 4.0, C_TENSION.gamma_multiply(0.35));
+                }
+                let starts_here = en.start >= b0;
+                let (text, size) = if starts_here { (en.chord.symbol.clone(), 30.0) } else { ("%".to_string(), 26.0) };
+                painter.text(
+                    Pos2::new(sub.left() + 12.0, sub.center().y),
+                    Align2::LEFT_CENTER,
+                    text,
+                    FontId::proportional(size),
+                    ink,
+                );
+                if let Some(p) = click_pos {
+                    if sub.contains(p) {
+                        clicked = Some(i);
                     }
-                });
-                if bar % 4 == 3 {
-                    ui.end_row();
                 }
             }
-        });
+            // 小节线
+            painter.line_segment([r.left_top(), r.left_bottom()], Stroke::new(1.5, ink));
+            painter.text(r.left_top() + Vec2::new(4.0, 3.0), Align2::LEFT_TOP, format!("{}", bar + 1), FontId::proportional(11.0), ink.gamma_multiply(0.5));
+            if col == 3 || bar == bars - 1 {
+                let w = if bar == bars - 1 { 4.0 } else { 1.5 };
+                painter.line_segment([r.right_top(), r.right_bottom()], Stroke::new(w, ink));
+            }
+        }
+        // 每行上下的横线
+        for row in 0..=rows {
+            let y = origin.y + row as f32 * cell_h;
+            painter.line_segment([Pos2::new(origin.x, y), Pos2::new(origin.x + width, y)], Stroke::new(0.5, ink.gamma_multiply(0.3)));
+        }
         if let Some(i) = clicked {
             self.selected = i;
         }
@@ -596,11 +628,11 @@ impl eframe::App for App {
     }
 }
 
-pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(path: Option<String>) -> Result<(), Box<dyn std::error::Error>> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1400.0, 820.0]).with_title("jazz-comp-trainer"),
         ..Default::default()
     };
-    eframe::run_native("jazz-comp-trainer", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
+    eframe::run_native("jazz-comp-trainer", options, Box::new(|cc| Ok(Box::new(App::new(cc, path)))))
         .map_err(|e| format!("界面启动失败：{e}").into())
 }
