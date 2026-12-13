@@ -5,6 +5,8 @@
 //!   cargo run -- monitor [端口号]     监听输入端口，打印 note on/off（回车退出）
 //!   cargo run -- monitor [端口号] 20  监听 20 秒后自动退出
 
+mod ble;
+
 use std::error::Error;
 use std::io::{stdin, Write};
 use std::time::Duration;
@@ -206,6 +208,12 @@ fn main() {
             args.get(1).and_then(|s| s.parse().ok()),
             args.get(2).and_then(|s| s.parse().ok()),
         ),
+        Some("ble-scan") => tokio::runtime::Runtime::new()
+            .map_err(|e| e.into())
+            .and_then(|rt| rt.block_on(ble::scan(args.get(1).and_then(|s| s.parse().ok()).unwrap_or(10)))),
+        Some("ble-listen") => tokio::runtime::Runtime::new()
+            .map_err(|e| e.into())
+            .and_then(|rt| rt.block_on(ble::listen(args.get(1).and_then(|s| s.parse().ok())))),
         Some("lights") => lights(args.get(1).and_then(|s| s.parse().ok())),
         _ => list_ports(),
     };
