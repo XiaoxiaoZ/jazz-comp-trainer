@@ -18,6 +18,13 @@
 - `src/chart.rs`：和弦谱格式（见文件头），`%` 重复，一小节可写多个和弦平分
 - `src/voicing.rs`：voicing 选项（rootless A/B、shell 1-3-7 / 1-7-3、drop 2、原位、各转位），9/13 度按所选音阶取（如 altered 上自动用 b9、b13）
 - `src/bass.rs`：walking bass / 2-feel。每个和弦第一拍弹根音（斜线和弦弹低音），最后一拍用接近音（半音、五度、音阶级进）引向下一个根音，中间拍走和弦音/音阶音；音域 E1–G3，不出现大跳；同一 seed 结果固定
+- `src/arrange.rs`：编排——swing ride + 2/4 踩镲 + 底鼓轻踩 + 随机军鼓 comping；钢琴按默认 voicing 弹 Charleston 等节奏型；
+  节拍器默认只响 2、4 拍；1 小节预备拍
+- `src/audio.rs`：rustysynth 合成 + cpal 实时输出（事件在音频回调里按采样点触发）；也能离线渲染 WAV
+- 音色库：GeneralUser GS v2.0.3（S. Christian Collins，免费可自由使用），**不进仓库**，放在 `assets/GeneralUser-GS.sf2`：
+  `curl -L -o assets/GeneralUser-GS.sf2 https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/main/GeneralUser-GS.sf2`
+- 播放：`jazz-comp-trainer play charts/ii-V-I.txt [--click 24|all|off] [--2feel] [--no-drums] [--no-bass] [--no-comp] [--choruses N] [--tempo N] [--seed N] [--wav 输出.wav]`
+- 试听样例在 `renders/`
 - 查看：`jazz-comp-trainer chart charts/ii-V-I.txt`（每个和弦的音阶、角色、所有 voicing，以及 walking / 2-feel bass）
 
 ## 目标（最初设想）

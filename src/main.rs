@@ -5,6 +5,8 @@
 //!   cargo run -- monitor [端口号]     监听输入端口，打印 note on/off（回车退出）
 //!   cargo run -- monitor [端口号] 20  监听 20 秒后自动退出
 
+mod arrange;
+mod audio;
 mod bass;
 mod ble;
 mod strip;
@@ -232,6 +234,7 @@ fn main() {
             .map_err(|e| e.into())
             .and_then(|rt| rt.block_on(ble::light_read_probe())),
         Some("strip-test") => strip::test(),
+        Some("play") => arrange::play_cmd(&args[1..]),
         Some("chart") => match args.get(1) {
             Some(p) => chart::print_chart(p),
             None => Err("用法：jazz-comp-trainer chart <和弦谱文件>".into()),
