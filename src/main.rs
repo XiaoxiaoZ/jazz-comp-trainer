@@ -50,13 +50,18 @@ fn describe(msg: &[u8]) -> Option<String> {
             Some(format!("OFF  {:<4} ({n:3})           ch{ch}", note_name(n)))
         }
         (0xB0, Some(&cc), Some(&v)) => Some(format!("CC   {cc:3} = {v:3}           ch{ch}")),
-        _ => None,
+        // 其它消息原样打出来，方便摸清设备发了什么
+        _ => Some(format!(
+            "RAW  {}",
+            msg.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" ")
+        )),
     }
 }
 
 fn monitor(port_index: Option<usize>, seconds: Option<u64>) -> Result<(), Box<dyn Error>> {
     let mut input = MidiInput::new("jazz-practice-monitor")?;
-    input.ignore(Ignore::All); // 忽略 sysex / clock / active sensing
+    // 只忽略 clock 和 active sensing（会刷屏）；sysex 保留，设备可能用它通信
+    input.ignore(Ignore::TimeAndActiveSense);
 
     let ports = input.ports();
     if ports.is_empty() {
