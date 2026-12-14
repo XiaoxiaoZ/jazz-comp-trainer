@@ -4,10 +4,12 @@
 
 ## 下载（Windows）
 
-1. 从 [Releases](https://github.com/XiaoxiaoZ/jazz-comp-trainer/releases/latest) 下载 `jazz-comp-trainer-v0.1.0-windows-x64.zip`。
-2. 解压到一个有写入权限的地方（比如"文档"），双击 `jazz-comp-trainer.exe`。
+从 [Releases](https://github.com/XiaoxiaoZ/jazz-comp-trainer/releases/latest) 下载下面任意一个：
 
-zip 里已经带了音色库和示例谱。程序没有代码签名，第一次打开时 Windows SmartScreen 可能会拦：点"更多信息"→"仍要运行"。谱、自定义 voicing 和设置都存在程序所在的文件夹里。
+- **安装包**：`jazz-comp-trainer-v0.1.0-windows-x64-setup.exe`。只给当前用户安装，不需要管理员权限，装在 `%LOCALAPPDATA%\Programs\jazz-comp-trainer`，带开始菜单快捷方式。在 Windows 设置 → 应用里卸载，卸载时会保留你的谱和自定义 voicing。
+- **zip 版**：`jazz-comp-trainer-v0.1.0-windows-x64.zip`。解压到一个有写入权限的地方（比如"文档"），双击 `jazz-comp-trainer.exe`。
+
+两种都带了音色库和示例谱。程序没有代码签名，第一次打开时 Windows SmartScreen 可能会拦：点"更多信息"→"仍要运行"。谱、自定义 voicing 和设置都存在程序所在的文件夹里。
 
 （项目最初叫 jazz-practice，是"和弦进行 + 分层亮灯"练习器，后转为伴奏练习软件，见下。）
 

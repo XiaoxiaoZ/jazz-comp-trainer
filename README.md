@@ -24,10 +24,12 @@ Sound comes from a built-in SoundFont synthesizer (rustysynth); no DAW or plugin
 
 ## Download (Windows)
 
-1. Download `jazz-comp-trainer-v0.1.0-windows-x64.zip` from [Releases](https://github.com/XiaoxiaoZ/jazz-comp-trainer/releases/latest).
-2. Unzip it anywhere you can write to (e.g. Documents), and double-click `jazz-comp-trainer.exe`.
+From [Releases](https://github.com/XiaoxiaoZ/jazz-comp-trainer/releases/latest), download either:
 
-The zip includes the SoundFont and the example charts. The program is not code-signed, so Windows SmartScreen may warn on first launch: click "More info" → "Run anyway". Charts, custom voicings and settings are saved in the program's folder.
+- **Installer**: `jazz-comp-trainer-v0.1.0-windows-x64-setup.exe`. Installs for your user only (no admin rights) into `%LOCALAPPDATA%\Programs\jazz-comp-trainer`, with a Start menu shortcut. Uninstall from Windows Settings → Apps; your charts and custom voicings are kept.
+- **Zip**: `jazz-comp-trainer-v0.1.0-windows-x64.zip`. Unzip it anywhere you can write to (e.g. Documents) and double-click `jazz-comp-trainer.exe`.
+
+Both include the SoundFont and the example charts. The program is not code-signed, so Windows SmartScreen may warn when you run it: click "More info" → "Run anyway". Charts, custom voicings and settings are saved in the program's folder.
 
 ## Building from source
 
