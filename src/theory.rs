@@ -246,6 +246,18 @@ impl Default for ScaleBook {
 }
 
 impl ScaleBook {
+    /// 内置音阶，再读当前文件夹里的 scales.txt 和 voicings.txt（命令行用；文件不存在就跳过，写错了报错）。
+    pub fn with_user_files() -> Result<Self, String> {
+        let mut book = Self::default();
+        if let Ok(t) = std::fs::read_to_string("scales.txt") {
+            book.load_custom(&t).map_err(|e| format!("scales.txt: {e}"))?;
+        }
+        if let Ok(t) = std::fs::read_to_string("voicings.txt") {
+            book.load_voicings(&t).map_err(|e| format!("voicings.txt: {e}"))?;
+        }
+        Ok(book)
+    }
+
     pub fn get(&self, name: &str) -> Option<&Scale> {
         let n = name.trim().to_lowercase();
         self.scales.iter().find(|s| s.name.to_lowercase() == n)

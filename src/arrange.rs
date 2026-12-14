@@ -261,7 +261,7 @@ pub fn play_cmd(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     use std::io::Write as _;
 
     let path = args.first().ok_or(tr!("用法：jazz-comp-trainer play <和弦谱文件> [选项]", "usage: jazz-comp-trainer play <chart file> [options]"))?;
-    let book = ScaleBook::default();
+    let book = ScaleBook::with_user_files()?;
     let mut chart = parse_chart(&std::fs::read_to_string(path)?, &book)?;
     let mut opt = Options::default();
     let mut wav: Option<String> = None;

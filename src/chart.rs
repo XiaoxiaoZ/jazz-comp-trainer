@@ -408,7 +408,7 @@ mod tests {
 /// 命令行查看：每个和弦用的音阶、可选音阶、十二个音的角色。
 pub fn print_chart(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     use crate::theory::{note_name, role, Role};
-    let book = ScaleBook::default();
+    let book = ScaleBook::with_user_files()?;
     let text = std::fs::read_to_string(path)?;
     let chart = parse_chart(&text, &book)?;
     tprintln!(
