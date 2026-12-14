@@ -68,8 +68,8 @@ fn setup_channels(synth: &mut Synthesizer) {
 }
 
 pub fn load_soundfont(path: &str) -> Result<Arc<SoundFont>, Box<dyn Error>> {
-    let mut f = std::fs::File::open(path).map_err(|e| format!("打不开音色库 {path}：{e}"))?;
-    Ok(Arc::new(SoundFont::new(&mut f).map_err(|e| format!("音色库格式不对：{e:?}"))?))
+    let mut f = std::fs::File::open(path).map_err(|e| trf!("打不开音色库 {path}：{e}", "cannot open SoundFont {path}: {e}"))?;
+    Ok(Arc::new(SoundFont::new(&mut f).map_err(|e| trf!("音色库格式不对：{e:?}", "invalid SoundFont: {e:?}"))?))
 }
 
 /// 开始播放。`end_beat` 是最后一拍（直拍），播完再留 2 秒余音。
@@ -81,17 +81,17 @@ pub fn play(
     swing: f64,
 ) -> Result<Playback, Box<dyn Error>> {
     let host = cpal::default_host();
-    let device = host.default_output_device().ok_or("没有声音输出设备")?;
+    let device = host.default_output_device().ok_or(tr!("没有声音输出设备", "no audio output device"))?;
     let supported = device.default_output_config()?;
     if supported.sample_format() != cpal::SampleFormat::F32 {
-        return Err(format!("声卡默认格式是 {:?}，目前只支持 f32", supported.sample_format()).into());
+        return Err(trf!("声卡默认格式是 {:?}，目前只支持 f32", "the sound card's default format is {:?}; only f32 is supported", supported.sample_format()).into());
     }
     let config = supported.config();
     let sr = config.sample_rate as f64;
     let channels = config.channels as usize;
 
     let mut synth = Synthesizer::new(sf, &SynthesizerSettings::new(sr as i32))
-        .map_err(|e| format!("合成器初始化失败：{e:?}"))?;
+        .map_err(|e| trf!("合成器初始化失败：{e:?}", "synthesizer init failed: {e:?}"))?;
     setup_channels(&mut synth);
 
     // 拍 → 采样点
@@ -152,7 +152,7 @@ pub fn play(
                 d.store(true, Ordering::Relaxed);
             }
         },
-        |e| eprintln!("音频出错：{e}"),
+        |e| eprintln!("{}", trf!("音频出错：{e}", "audio error: {e}")),
         None,
     )?;
     stream.play()?;
@@ -170,7 +170,7 @@ pub fn render_wav(
 ) -> Result<(f64, f32), Box<dyn Error>> {
     let sr = 44_100.0;
     let mut synth = Synthesizer::new(sf, &SynthesizerSettings::new(sr as i32))
-        .map_err(|e| format!("合成器初始化失败：{e:?}"))?;
+        .map_err(|e| trf!("合成器初始化失败：{e:?}", "synthesizer init failed: {e:?}"))?;
     setup_channels(&mut synth);
     let spb = 60.0 / tempo * sr;
     let at = |beat: f64| (arrange::swing_beat(beat, swing) * spb).round() as u64;

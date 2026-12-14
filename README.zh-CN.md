@@ -100,7 +100,7 @@ EasyPlay 的键灯无法由外部控制（见上），改为在雅马哈电钢�
 
 ![界面截图](docs/gui.png)
 
-- 上方：播放/停止、速度、swing、节拍器（2、4 拍 / 每拍 / 关）、Bass（walking / 2-feel / 关）、鼓、钢琴、循环。
+- 上方：播放/停止、速度、swing、节拍器（2、4 拍 / 每拍 / 关）、Bass（walking / 2-feel / 关）、鼓、钢琴、循环；最右边的按钮切换中文 / English，选择存在 `settings.txt`。
 - 左边：和弦谱文本，可打开、保存、应用改动。格式 `和弦 : 音阶 : 拍数 : voicing`，后三项可省；
   voicing 关键字：root、inv1、inv2、inv3、rootlessA、rootlessB、shell137、shell173、drop2。
 - 中间：当前和弦（播放时提前半拍切换）、下一个和弦；当前音阶的每个音和级数（1 9 b3 11 5 13 b7 这种写法，按角色上色）；
@@ -127,3 +127,7 @@ EasyPlay 的键灯无法由外部控制（见上），改为在雅马哈电钢�
 - 在界面上选音阶、voicing，改速度、swing，都会自动存回谱文件（谱文件读不进来时不会自动存，免得覆盖）。
 
 改动在下次按播放时生效。
+
+## 许可证
+
+[MIT](LICENSE)。音色库 GeneralUser GS 不在本仓库里，适用它自己的许可。

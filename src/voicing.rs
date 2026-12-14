@@ -78,16 +78,16 @@ pub fn parse_degrees(text: &str) -> Result<Vec<String>, String> {
         .map(String::from)
         .collect();
     if toks.len() < 2 {
-        return Err("至少写两个级数".into());
+        return Err(tr!("至少写两个级数", "write at least two degrees").into());
     }
     if toks.len() > 8 {
-        return Err("最多 8 个音".into());
+        return Err(tr!("最多 8 个音", "at most 8 notes").into());
     }
     let probe = crate::theory::parse_chord("C7").unwrap();
     let sc = Scale { name: String::new(), steps: vec![0, 2, 4, 5, 7, 9, 10], custom: false };
     for t in &toks {
         if resolve_degree(&probe, &sc, t).is_none() {
-            return Err(format!("不认识级数 {t:?}；可用 1 3 5 7 9 11 13，或 b9 #9 #11 b13 b3 b5 #5 6 b7 2 4"));
+            return Err(trf!("不认识级数 {t:?}；可用 1 3 5 7 9 11 13，或 b9 #9 #11 b13 b3 b5 #5 6 b7 2 4", "unknown degree {t:?}; use 1 3 5 7 9 11 13, or b9 #9 #11 b13 b3 b5 #5 6 b7 2 4"));
         }
     }
     Ok(toks)
@@ -121,7 +121,7 @@ impl Kind {
             Kind::Custom(i) => book
                 .voicings
                 .get(i as usize)
-                .map(|v| format!("{}（{}）", v.name, v.degrees.join(" ")))
+                .map(|v| trf!("{}（{}）", "{} ({})", v.name, v.degrees.join(" ")))
                 .unwrap_or_default(),
             k => k.label(),
         }
@@ -144,14 +144,14 @@ impl Kind {
 
     pub fn label(self) -> String {
         match self {
-            Kind::Root => "原位".into(),
-            Kind::Inversion(n) => format!("第{}转位", ["", "一", "二", "三"][n as usize]),
+            Kind::Root => tr!("原位", "Root position").into(),
+            Kind::Inversion(n) => trf!("第{}转位", "{} inversion", if crate::i18n::is_en() { ["", "1st", "2nd", "3rd"] } else { ["", "一", "二", "三"] }[n as usize]),
             Kind::RootlessA => "Rootless A".into(),
             Kind::RootlessB => "Rootless B".into(),
             Kind::ShellA => "Shell 1-3-7".into(),
             Kind::ShellB => "Shell 1-7-3".into(),
             Kind::Drop2 => "Drop 2".into(),
-            Kind::Custom(i) => format!("自定义 {i}"),
+            Kind::Custom(i) => trf!("自定义 {i}", "Custom {i}"),
         }
     }
 }

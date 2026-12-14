@@ -133,7 +133,7 @@ fn header(chart: &mut Chart, line: &str) -> Result<(), String> {
     // 形如 "key: C   tempo: 140" —— 按 "名字:" 切开
     let mut rest = line.trim();
     while !rest.is_empty() {
-        let (name, after) = rest.split_once(':').ok_or(format!("看不懂头部 {rest:?}"))?;
+        let (name, after) = rest.split_once(':').ok_or(trf!("看不懂头部 {rest:?}", "cannot read header {rest:?}"))?;
         let name = name.trim().to_lowercase();
         let after = after.trim_start();
         let (value, next) = if name == "title" {
@@ -144,37 +144,37 @@ fn header(chart: &mut Chart, line: &str) -> Result<(), String> {
                 None => (after, ""),
             }
         };
-        let num = |v: &str| v.parse::<f64>().map_err(|_| format!("{name} 的值 {v:?} 不是数字"));
+        let num = |v: &str| v.parse::<f64>().map_err(|_| trf!("{name} 的值 {v:?} 不是数字", "value {v:?} of {name} is not a number"));
         match name.as_str() {
             "title" => chart.title = value.trim().to_string(),
             "key" => {
                 chart.key = match parse_note(value) {
                     Some((pc, n)) if value[n..].is_empty() || value[n..] == *"m" => pc,
-                    _ => return Err(format!("调 {value:?} 看不懂")),
+                    _ => return Err(trf!("调 {value:?} 看不懂", "cannot read key {value:?}")),
                 }
             }
             "tempo" => {
                 let t = num(value)?;
                 if !(20.0..=400.0).contains(&t) {
-                    return Err(format!("tempo {t} 超出 20–400"));
+                    return Err(trf!("tempo {t} 超出 20–400", "tempo {t} is outside 20–400"));
                 }
                 chart.tempo = t;
             }
             "swing" => {
                 let s = num(value)?;
                 if !(0.5..=0.8).contains(&s) {
-                    return Err(format!("swing {s} 超出 0.5–0.8"));
+                    return Err(trf!("swing {s} 超出 0.5–0.8", "swing {s} is outside 0.5–0.8"));
                 }
                 chart.swing = s;
             }
             "time" => {
                 let t = num(value)? as u32;
                 if !(2..=12).contains(&t) {
-                    return Err(format!("time {t} 超出 2–12"));
+                    return Err(trf!("time {t} 超出 2–12", "time {t} is outside 2–12"));
                 }
                 chart.beats_per_bar = t;
             }
-            _ => return Err(format!("不认识的头部字段 {name:?}")),
+            _ => return Err(trf!("不认识的头部字段 {name:?}", "unknown header field {name:?}")),
         }
         rest = next;
     }
@@ -219,7 +219,7 @@ pub fn parse_chart(text: &str, book: &ScaleBook) -> Result<Chart, String> {
         if line.is_empty() {
             continue;
         }
-        let at = |e: String| format!("第 {} 行：{e}", ln + 1);
+        let at = |e: String| trf!("第 {} 行：{e}", "line {}: {e}", ln + 1);
         if is_header(line) {
             header(&mut chart, line).map_err(at)?;
             continue;
@@ -230,14 +230,14 @@ pub fn parse_chart(text: &str, book: &ScaleBook) -> Result<Chart, String> {
                 continue;
             }
             if cell == "%" {
-                let prev = bars.last().cloned().ok_or_else(|| at("% 前面没有小节".into()))?;
+                let prev = bars.last().cloned().ok_or_else(|| at(tr!("% 前面没有小节", "% with no bar before it").into()))?;
                 bars.push(prev);
                 continue;
             }
             if cell.contains(':') {
                 let parts: Vec<_> = cell.split(':').map(str::trim).collect();
                 if parts.len() > 4 {
-                    return Err(at(format!("{cell:?}：最多写 和弦 : 音阶 : 拍数 : voicing")));
+                    return Err(at(trf!("{cell:?}：最多写 和弦 : 音阶 : 拍数 : voicing", "{cell:?}: at most chord : scales : beats : voicings")));
                 }
                 let chord = parse_chord(parts[0]).map_err(at)?;
                 let mut scale: Vec<String> = Vec::new();
@@ -250,12 +250,12 @@ pub fn parse_chart(text: &str, book: &ScaleBook) -> Result<Chart, String> {
                     }
                     if let Ok(b) = p.parse::<f64>() {
                         if b <= 0.0 {
-                            return Err(at(format!("拍数 {b} 必须大于 0")));
+                            return Err(at(trf!("拍数 {b} 必须大于 0", "beat count {b} must be greater than 0")));
                         }
                         beats = Some(b);
                     } else if let Some(k) = Kind::from_key(p) {
                         if !voicing::options(&chord).contains(&k) {
-                            return Err(at(format!("{} 不能用 voicing {p}", chord.symbol)));
+                            return Err(at(trf!("{} 不能用 voicing {p}", "{} cannot use voicing {p}", chord.symbol)));
                         }
                         if !kind.contains(&k) {
                             kind.push(k);
@@ -267,7 +267,7 @@ pub fn parse_chart(text: &str, book: &ScaleBook) -> Result<Chart, String> {
                     } else {
                         let s = book.get(p).ok_or_else(|| {
                             let names: Vec<_> = book.candidates(&chord).iter().map(|s| s.name.clone()).collect();
-                            at(format!("没有音阶 {p:?}；{} 可选：{}", chord.symbol, names.join("、")))
+                            at(trf!("没有音阶 {p:?}；{} 可选：{}", "no scale {p:?}; {} can use: {}", chord.symbol, names.join("、")))
                         })?;
                         if !scale.contains(&s.name) {
                             scale.push(s.name.clone());
@@ -295,7 +295,7 @@ pub fn parse_chart(text: &str, book: &ScaleBook) -> Result<Chart, String> {
         }
     }
     if chart.entries.is_empty() {
-        return Err("谱里没有和弦".into());
+        return Err(tr!("谱里没有和弦", "the chart has no chords").into());
     }
     Ok(chart)
 }
@@ -411,8 +411,9 @@ pub fn print_chart(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     let book = ScaleBook::default();
     let text = std::fs::read_to_string(path)?;
     let chart = parse_chart(&text, &book)?;
-    println!(
+    tprintln!(
         "{}  调 {}  {} BPM  swing {}  {}/4  共 {} 拍",
+        "{}  key {}  {} BPM  swing {}  {}/4  {} beats",
         if chart.title.is_empty() { path } else { &chart.title },
         note_name(chart.key, true),
         chart.tempo,
@@ -420,10 +421,10 @@ pub fn print_chart(path: &str) -> Result<(), Box<dyn std::error::Error>> {
         chart.beats_per_bar,
         chart.total_beats()
     );
-    println!("图例：● 和弦音  ○ 张力音  ✕ 避免音  · 音阶外\n");
+    tprintln!("图例：● 和弦音  ○ 张力音  ✕ 避免音  · 音阶外\n", "Legend: ● chord tone  ○ tension  ✕ avoid note  · outside\n");
     for (i, e) in chart.entries.iter().enumerate() {
         let name = chart.scale_name(&book, i, 0).unwrap_or("?");
-        let scale = book.get(name).ok_or("音阶丢了")?;
+        let scale = book.get(name).ok_or(tr!("音阶丢了", "scale missing"))?;
         let mut marks = String::new();
         for k in 0..12u8 {
             let pc = (e.chord.root + k) % 12;
@@ -436,8 +437,8 @@ pub fn print_chart(path: &str) -> Result<(), Box<dyn std::error::Error>> {
             marks += &format!("{}{m} ", note_name(pc, true));
         }
         let others: Vec<_> = book.candidates(&e.chord).iter().map(|s| s.name.clone()).filter(|n| n != name).collect();
-        println!("第 {:>4} 拍  {:<10} 音阶 {:<16} {}", e.start, e.chord.symbol, name, marks);
-        println!("{:>19}可选音阶：{}", "", others.join("、"));
+        tprintln!("第 {:>4} 拍  {:<10} 音阶 {:<16} {}", "beat {:>4}  {:<10} scale {:<16} {}", e.start, e.chord.symbol, name, marks);
+        tprintln!("{:>19}可选音阶：{}", "{:>19}other scales: {}", "", others.join("、"));
         let vs: Vec<String> = crate::voicing::options_in(&e.chord, &book)
             .into_iter()
             .map(|k| {
@@ -448,10 +449,10 @@ pub fn print_chart(path: &str) -> Result<(), Box<dyn std::error::Error>> {
                 format!("{} [{}]", k.label_in(&book), notes.join(" "))
             })
             .collect();
-        println!("{:>19}voicing：{}", "", vs.join("  "));
+        tprintln!("{:>19}voicing：{}", "{:>19}voicings: {}", "", vs.join("  "));
     }
     for (feel, label) in [(crate::bass::Feel::Walking, "Walking bass"), (crate::bass::Feel::TwoFeel, "2-feel bass")] {
-        println!("\n{label}（seed 1）：");
+        tprintln!("\n{label}（seed 1）：", "\n{label} (seed 1):");
         let line = crate::bass::generate(&chart, &book, feel, 1, 0);
         let bpb = chart.beats_per_bar as f64;
         let mut bar = String::new();

@@ -251,7 +251,7 @@ pub fn find_soundfont() -> Result<String, String> {
         .into_iter()
         .find(|p| p.exists())
         .map(|p| p.to_string_lossy().into_owned())
-        .ok_or_else(|| "找不到音色库 assets/GeneralUser-GS.sf2（或设环境变量 JCT_SOUNDFONT）".into())
+        .ok_or_else(|| tr!("找不到音色库 assets/GeneralUser-GS.sf2（或设环境变量 JCT_SOUNDFONT）", "SoundFont assets/GeneralUser-GS.sf2 not found (or set the JCT_SOUNDFONT environment variable)").into())
 }
 
 /// 命令行播放：jazz-comp-trainer play <谱> [--click 24|all|off] [--2feel] [--no-drums] [--no-bass] [--no-comp]
@@ -260,21 +260,21 @@ pub fn play_cmd(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     use crate::chart::parse_chart;
     use std::io::Write as _;
 
-    let path = args.first().ok_or("用法：jazz-comp-trainer play <和弦谱文件> [选项]")?;
+    let path = args.first().ok_or(tr!("用法：jazz-comp-trainer play <和弦谱文件> [选项]", "usage: jazz-comp-trainer play <chart file> [options]"))?;
     let book = ScaleBook::default();
     let mut chart = parse_chart(&std::fs::read_to_string(path)?, &book)?;
     let mut opt = Options::default();
     let mut wav: Option<String> = None;
     let mut i = 1;
     while i < args.len() {
-        let val = |i: usize| args.get(i + 1).ok_or(format!("{} 后面要跟一个值", args[i]));
+        let val = |i: usize| args.get(i + 1).ok_or(trf!("{} 后面要跟一个值", "{} needs a value", args[i]));
         match args[i].as_str() {
             "--click" => {
                 opt.click = match val(i)?.as_str() {
                     "24" => Click::TwoFour,
                     "all" => Click::All,
                     "off" => Click::Off,
-                    v => return Err(format!("--click 只能是 24 / all / off，不是 {v}").into()),
+                    v => return Err(trf!("--click 只能是 24 / all / off，不是 {v}", "--click must be 24 / all / off, not {v}").into()),
                 };
                 i += 1;
             }
@@ -286,7 +286,7 @@ pub fn play_cmd(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             "--tempo" => { chart.tempo = val(i)?.parse()?; i += 1; }
             "--seed" => { opt.seed = val(i)?.parse()?; i += 1; }
             "--wav" => { wav = Some(val(i)?.clone()); i += 1; }
-            a => return Err(format!("不认识的选项 {a}").into()),
+            a => return Err(trf!("不认识的选项 {a}", "unknown option {a}").into()),
         }
         i += 1;
     }
@@ -294,11 +294,12 @@ pub fn play_cmd(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let (notes, end) = arrange(&chart, &book, &opt);
     if let Some(wav) = &wav {
         let (secs, peak) = crate::audio::render_wav(&sf, &notes, end, chart.tempo, chart.swing, wav)?;
-        println!("已渲染 {wav}：{secs:.1} 秒，峰值 {peak:.2}");
+        tprintln!("已渲染 {wav}：{secs:.1} 秒，峰值 {peak:.2}", "Rendered {wav}: {secs:.1} s, peak {peak:.2}");
         return Ok(());
     }
-    println!(
+    tprintln!(
         "{}  {} BPM  swing {}  共 {} 遍（按回车停止）",
+        "{}  {} BPM  swing {}  {} choruses (press Enter to stop)",
         if chart.title.is_empty() { path.as_str() } else { &chart.title },
         chart.tempo,
         chart.swing,
@@ -320,7 +321,7 @@ pub fn play_cmd(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         let b = pb.beat();
         if b < intro {
             if shown != usize::MAX - 1 {
-                println!("预备拍……");
+                tprintln!("预备拍……", "Count-in…");
                 shown = usize::MAX - 1;
             }
         } else if b < end {
@@ -332,8 +333,9 @@ pub fn play_cmd(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     let n = &chart.entries[(k + 1) % chart.entries.len()];
                     let chorus = (pos / chart.total_beats()).floor() as u32 + 1;
                     let bar = (e.start / chart.beats_per_bar as f64).floor() as u32 + 1;
-                    print!(
+                    tprint!(
                         "\r第{chorus}遍 第{bar:>2}小节  {:<10} {:<16} → {:<10}        ",
+                        "\rchorus {chorus} bar {bar:>2}  {:<10} {:<16} → {:<10}        ",
                         e.chord.symbol,
                         chart.scale_name(&book, k, 0).unwrap_or(""),
                         n.chord.symbol
@@ -345,6 +347,6 @@ pub fn play_cmd(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     let _ = pb.swing();
-    println!("\n结束。");
+    tprintln!("\n结束。", "\nDone.");
     Ok(())
 }

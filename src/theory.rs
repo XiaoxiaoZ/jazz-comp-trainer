@@ -132,7 +132,7 @@ const ALTERATIONS: &[(&str, u8)] = &[
 /// 解析和弦符号，如 Dm7、G7alt、Bbmaj7#11、F#m7b5、C7b9/E。
 pub fn parse_chord(sym: &str) -> Result<Chord, String> {
     let s = sym.trim();
-    let (root, n) = parse_note(s).ok_or_else(|| format!("和弦 {s:?}：开头不是音名"))?;
+    let (root, n) = parse_note(s).ok_or_else(|| trf!("和弦 {s:?}：开头不是音名", "chord {s:?}: does not start with a note name"))?;
     let (body, bass) = match s[n..].rsplit_once('/') {
         Some((b, x)) if parse_note(x).map(|(_, k)| k == x.len()).unwrap_or(false) => {
             (b, Some(parse_note(x).unwrap().0))
@@ -144,7 +144,7 @@ pub fn parse_chord(sym: &str) -> Result<Chord, String> {
         .filter(|(q, ..)| body.starts_with(q))
         .max_by_key(|(q, ..)| q.len())
         .copied()
-        .ok_or_else(|| format!("和弦 {s:?}：认不出性质"))?;
+        .ok_or_else(|| trf!("和弦 {s:?}：认不出性质", "chord {s:?}: unknown chord quality"))?;
     let mut tones = tones.to_vec();
     let mut extensions = ext.to_vec();
     let mut altered = false;
@@ -174,7 +174,7 @@ pub fn parse_chord(sym: &str) -> Result<Chord, String> {
             extensions.push(*v);
             rest = &rest[a.len()..];
         } else {
-            return Err(format!("和弦 {s:?}：看不懂 {rest:?}"));
+            return Err(trf!("和弦 {s:?}：看不懂 {rest:?}", "chord {s:?}: cannot read {rest:?}"));
         }
     }
     extensions.sort_unstable();
@@ -255,20 +255,20 @@ impl ScaleBook {
     pub fn add_custom(&mut self, name: &str, notes: &str) -> Result<(), String> {
         let name = name.trim();
         if name.is_empty() {
-            return Err("音阶名不能为空".into());
+            return Err(tr!("音阶名不能为空", "scale name cannot be empty").into());
         }
         if BUILTIN.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)) {
-            return Err(format!("{name:?} 和内置音阶重名"));
+            return Err(trf!("{name:?} 和内置音阶重名", "{name:?} clashes with a built-in scale"));
         }
         let mut steps = Vec::new();
         for tok in notes.split_whitespace() {
             let v = if let Ok(n) = tok.parse::<u8>() {
-                if n > 11 { return Err(format!("半音数 {n} 超出 0–11")); }
+                if n > 11 { return Err(trf!("半音数 {n} 超出 0–11", "semitone {n} is outside 0–11")); }
                 n
             } else {
                 match parse_note(tok) {
                     Some((pc, k)) if k == tok.len() => pc,
-                    _ => return Err(format!("看不懂音 {tok:?}")),
+                    _ => return Err(trf!("看不懂音 {tok:?}", "cannot read note {tok:?}")),
                 }
             };
             steps.push(v);
@@ -276,10 +276,10 @@ impl ScaleBook {
         steps.sort_unstable();
         steps.dedup();
         if steps.first() != Some(&0) {
-            return Err("自定义音阶必须包含根音（C / 0）".into());
+            return Err(tr!("自定义音阶必须包含根音（C / 0）", "a custom scale must contain the root (C / 0)").into());
         }
         if steps.len() < 3 {
-            return Err("至少要 3 个音".into());
+            return Err(tr!("至少要 3 个音", "at least 3 notes are needed").into());
         }
         self.scales.retain(|s| !s.name.eq_ignore_ascii_case(name));
         self.scales.push(Scale { name: name.to_string(), steps, custom: true });
@@ -294,8 +294,8 @@ impl ScaleBook {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            let (name, notes) = line.split_once(':').ok_or(format!("第 {} 行缺少冒号", i + 1))?;
-            self.add_custom(name, notes).map_err(|e| format!("第 {} 行：{e}", i + 1))?;
+            let (name, notes) = line.split_once(':').ok_or(trf!("第 {} 行缺少冒号", "line {}: missing colon", i + 1))?;
+            self.add_custom(name, notes).map_err(|e| trf!("第 {} 行：{e}", "line {}: {e}", i + 1))?;
             n += 1;
         }
         Ok(n)
@@ -305,10 +305,10 @@ impl ScaleBook {
     pub fn add_voicing(&mut self, name: &str, degrees: &str) -> Result<(), String> {
         let name = name.trim();
         if name.is_empty() || name.contains(':') || name.contains('|') || name.contains(' ') {
-            return Err("voicing 名字不能为空，也不能含空格、冒号或竖线".into());
+            return Err(tr!("voicing 名字不能为空，也不能含空格、冒号或竖线", "a voicing name cannot be empty or contain spaces, colons or bars").into());
         }
         if name.parse::<f64>().is_ok() || crate::voicing::Kind::from_key(name).is_some() || self.get(name).is_some() {
-            return Err(format!("{name:?} 和拍数、内置 voicing 或音阶名冲突"));
+            return Err(trf!("{name:?} 和拍数、内置 voicing 或音阶名冲突", "{name:?} clashes with a beat count, a built-in voicing or a scale name"));
         }
         let degrees = crate::voicing::parse_degrees(degrees)?;
         let v = crate::voicing::CustomVoicing { name: name.to_string(), degrees };
@@ -330,15 +330,15 @@ impl ScaleBook {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            let (name, deg) = line.split_once(':').ok_or(format!("第 {} 行缺少冒号", i + 1))?;
-            self.add_voicing(name, deg).map_err(|e| format!("第 {} 行：{e}", i + 1))?;
+            let (name, deg) = line.split_once(':').ok_or(trf!("第 {} 行缺少冒号", "line {}: missing colon", i + 1))?;
+            self.add_voicing(name, deg).map_err(|e| trf!("第 {} 行：{e}", "line {}: {e}", i + 1))?;
             n += 1;
         }
         Ok(n)
     }
 
     pub fn voicings_text(&self) -> String {
-        let mut out = String::from("# 自定义 voicing：名字: 从低到高的级数\n");
+        let mut out = String::from(tr!("# 自定义 voicing：名字: 从低到高的级数\n", "# Custom voicings: name: degrees from low to high\n"));
         for v in &self.voicings {
             out += &format!("{}: {}\n", v.name, v.degrees.join(" "));
         }
@@ -347,7 +347,7 @@ impl ScaleBook {
 
     /// 把自定义音阶写回文本（以 C 为根的音名）。
     pub fn custom_text(&self) -> String {
-        let mut out = String::from("# 自定义音阶：名字: 以 C 为根的音\n");
+        let mut out = String::from(tr!("# 自定义音阶：名字: 以 C 为根的音\n", "# Custom scales: name: notes with C as the root\n"));
         for s in self.scales.iter().filter(|s| s.custom) {
             let notes: Vec<_> = s.steps.iter().map(|&x| note_name(x, true)).collect();
             out += &format!("{}: {}\n", s.name, notes.join(" "));

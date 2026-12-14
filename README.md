@@ -6,7 +6,7 @@ A desktop practice app for jazz comping and improvisation, written in Rust. You 
 
 It is an original app in the same spirit as play-along tools such as iReal Pro, with its own interface, name and charts.
 
-![Screenshot](docs/gui.png)
+![Screenshot](docs/gui-en.png)
 
 ## Features
 
@@ -35,11 +35,11 @@ Sound comes from a built-in SoundFont synthesizer (rustysynth); no DAW or plugin
    cargo run --release -- gui charts/ii-V-I.txt     # opens a given chart
    ```
 
-The interface text is currently in Chinese.
+The interface is available in English and Chinese: the button at the right end of the top bar switches language, and the choice is saved in `settings.txt`.
 
 ## The window
 
-- **Top**: play/stop, tempo, swing, metronome (2 and 4 / every beat / off), bass (walking / 2-feel / off), drums, piano, loop.
+- **Top**: play/stop, tempo, swing, metronome (2 and 4 / every beat / off), bass (walking / 2-feel / off), drums, piano, loop, language.
 - **Left**: the chart as text. Open, save, or apply your edits.
 - **Center**: the current and next chord; the selected scales, each as a row of note names and degrees (e.g. `1 9 b3 11 5 13 b7`) colored by role; the selected voicings; the lead sheet; the keyboard.
   Keyboard colors: orange = chord tone, blue = tension, red = avoid note, black dot = comping voicing, green outline = a key you are playing.
@@ -80,7 +80,7 @@ Once saved, a custom voicing can be used on any chord, by name in a chart (`G7 :
 ### Several scales and voicings per chord
 
 - All selected scales are listed as rows; click a row and the keyboard shows that scale. Voicings work the same way.
-- The accompaniment and bass use the first one (marked ①). "设为伴奏用" (use for accompaniment) next to any other option moves it to the front.
+- The accompaniment and bass use the first one (marked ①). "Use for comping" next to any other option moves it to the front.
 - If a chart file cannot be read, the error is shown and nothing is saved automatically, so the file is never overwritten by the default chart.
 
 ## Command line
@@ -129,3 +129,7 @@ An alternative design: an LED strip along the back edge of a full-size piano, dr
 
 - [`captures/`](captures/) holds the Bluetooth captures and protocol notes for the EasyPlay 2 Pro (Chinese originals with English translations).
 - The project was first called `jazz-practice`.
+
+## License
+
+[MIT](LICENSE). The SoundFont (GeneralUser GS) is not part of this repository and has its own license.

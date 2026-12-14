@@ -5,6 +5,8 @@
 //!   cargo run -- monitor [端口号]     监听输入端口，打印 note on/off（回车退出）
 //!   cargo run -- monitor [端口号] 20  监听 20 秒后自动退出
 
+#[macro_use]
+mod i18n;
 mod arrange;
 mod audio;
 mod bass;
@@ -210,6 +212,7 @@ fn lights(from_channel: Option<u8>) -> Result<(), Box<dyn Error>> {
 }
 
 fn main() {
+    i18n::load();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("monitor") => monitor(
@@ -241,7 +244,7 @@ fn main() {
         Some("ports") => list_ports(),
         Some("chart") => match args.get(1) {
             Some(p) => chart::print_chart(p),
-            None => Err("用法：jazz-comp-trainer chart <和弦谱文件>".into()),
+            None => Err(tr!("用法：jazz-comp-trainer chart <和弦谱文件>", "usage: jazz-comp-trainer chart <chart file>").into()),
         },
         Some("lights") => lights(args.get(1).and_then(|s| s.parse().ok())),
         _ => list_ports(),
