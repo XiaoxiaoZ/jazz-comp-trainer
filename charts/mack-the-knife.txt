@@ -1,0 +1,7 @@
+# Mack the Knife（C 大调）。音阶都是 C 大调自然音：ii=dorian, V=mixolydian, vi=aeolian, I=ionian
+title: Mack the Knife
+key: C   tempo: 130   swing: 0.62   time: 4
+Cmaj7 : ionian : 8 : rootlessA, root | Dm7 : dorian : 8 : rootlessA, root |
+Dm7 : dorian : 4 : rootlessA, root | G7 : mixolydian : 4 : rootlessB, inv3 | C6 : ionian : 8 : 69-A, rootlessA |
+Am7 : aeolian : 8 : rootlessB, root | Dm7 : dorian : 8 : rootlessA, root |
+Dm7 : dorian : 4 : rootlessA, root | G7 : mixolydian : 4 : rootlessB, inv3 | C6 : ionian : 8 : 69-A, rootlessA |

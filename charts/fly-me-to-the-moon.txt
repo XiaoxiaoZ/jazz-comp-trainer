@@ -1,0 +1,16 @@
+# Fly Me to the Moon（C 大调）。Fmaj7 用 lydian，ø 用 locrian #2，E7 和 A7 用 altered
+# 想弹 bossa 版可以把 swing 改成 0.5
+title: Fly Me to the Moon
+key: C   tempo: 148   swing: 0.62   time: 4
+# A
+Am7 : aeolian : 4 : rootlessA, root | Dm7 : dorian : 4 : rootlessB, root | G7 : mixolydian : 4 : rootlessA, inv3 | Cmaj7 : ionian : 2 : rootlessB, root | C7 : mixolydian : 2 : rootlessB, inv3 |
+Fmaj7 : lydian, ionian : 4 : rootlessA, root | Bm7b5 : locrian #2, locrian : 4 : half-dim-B, inv1 | E7alt : altered, phrygian dominant : 4 : alt-A, alt-B | Am7 : aeolian : 2 : rootlessA, root | A7alt : altered, phrygian dominant : 2 : alt-A, alt-B |
+# B
+Dm7 : dorian : 4 : rootlessA, root | G7 : mixolydian : 4 : rootlessB, inv3 | Cmaj7 : ionian : 4 : rootlessA, root | Em7b5 : locrian #2, locrian : 2 : half-dim-A, half-dim-B | A7alt : altered, phrygian dominant : 2 : alt-A, alt-B |
+Dm7 : dorian : 4 : rootlessA, root | G7 : mixolydian : 4 : rootlessB, inv3 | Cmaj7 : ionian : 4 : rootlessA, root | Bm7b5 : locrian #2, locrian : 2 : half-dim-B, inv1 | E7alt : altered, phrygian dominant : 2 : alt-A, alt-B |
+# A
+Am7 : aeolian : 4 : rootlessA, root | Dm7 : dorian : 4 : rootlessB, root | G7 : mixolydian : 4 : rootlessA, inv3 | Cmaj7 : ionian : 2 : rootlessB, root | C7 : mixolydian : 2 : rootlessB, inv3 |
+Fmaj7 : lydian, ionian : 4 : rootlessA, root | Bm7b5 : locrian #2, locrian : 4 : half-dim-B, inv1 | E7alt : altered, phrygian dominant : 4 : alt-A, alt-B | Am7 : aeolian : 2 : rootlessA, root | A7alt : altered, phrygian dominant : 2 : alt-A, alt-B |
+# C
+Dm7 : dorian : 4 : rootlessA, root | G7 : mixolydian : 4 : rootlessB, inv3 | Em7 : dorian : 4 : rootlessA, root | A7alt : altered, phrygian dominant : 4 : alt-A, alt-B |
+Dm7 : dorian : 4 : rootlessA, root | G7 : mixolydian : 4 : rootlessB, inv3 | Cmaj7 : ionian : 4 : rootlessA, root | Bm7b5 : locrian #2, locrian : 2 : half-dim-B, inv1 | E7alt : altered, phrygian dominant : 2 : alt-A, alt-B |

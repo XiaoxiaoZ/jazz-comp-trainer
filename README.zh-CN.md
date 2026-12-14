@@ -36,6 +36,7 @@
 - 播放：`jazz-comp-trainer play charts/ii-V-I.txt [--click 24|all|off] [--2feel] [--no-drums] [--no-bass] [--no-comp] [--choruses N] [--tempo N] [--seed N] [--wav 输出.wav]`
 - 试听样例在 `renders/`
 - 查看：`jazz-comp-trainer chart charts/ii-V-I.txt`（每个和弦的音阶、角色、所有 voicing，以及 walking / 2-feel bass）
+- 示例谱在 `charts/` 里：四首曲子（`autumn-leaves`、`blue-bossa`、`fly-me-to-the-moon`、`mack-the-knife`），每个和弦都选好了音阶和 voicing；12 个调的 ii-V-I 练习（`ii-V-I-rootless-12-keys`、`minor-ii-V-i-12-keys`）；还有几段短的和弦进行。在"文件"框里输入路径，比如 `charts/autumn-leaves.txt`，再点"打开"。
 
 ## 目标（最初设想）
 - 按写好的和弦进行播放，带 swing 节拍

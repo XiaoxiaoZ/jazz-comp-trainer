@@ -1,0 +1,7 @@
+# 两段 ii-V-I 练习：上半段是 G 小调（Autumn Leaves 的 A 段），下半段是 Ab 大调转到 C 大调
+title: Two ii-V-I studies
+key: Gm   tempo: 120   swing: 0.62   time: 4
+Cm7 : dorian : 4 : rootlessA, root | F7 : mixolydian : 4 : rootlessB, inv3 | Bbmaj7 : ionian : 4 : rootlessA, root | Ebmaj7 : lydian : 4 : rootlessB, inv3 |
+Am7b5 : locrian #2 : 4 : half-dim-A, inv1 | D7alt : altered : 4 : alt-A, alt-B | Gm(maj7) : melodic minor : 4 : rootlessA, inv1 | Gm6 : melodic minor : 4 : 69-A, inv1 |
+Fm9 : dorian : 4 : rootlessA, root | Bbm9 : dorian : 4 : rootlessB, inv2 | Eb13 : mixolydian : 4 : rootlessA, inv3 | Abmaj9 : ionian : 4 : rootlessB, root |
+Dbmaj9 : lydian, ionian : 4 : rootlessA, root | Dm9 : dorian : 2 : rootlessB, inv3 | G13 : mixolydian : 2 : rootlessA, inv3 | Cmaj9 : ionian : 4 : rootlessB, root | C69 : ionian : 4 : 69-B, inv1 |

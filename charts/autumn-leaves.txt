@@ -1,0 +1,17 @@
+# Autumn Leaves（G 小调）。每个和弦第一个音阶和 voicing 是伴奏用的，后面是备选
+# 基本 voicing（四音转位）：Cm7 原位 / F7 第三转位 / Bbmaj7 原位 / Ebmaj7 第三转位 / Aø 第一转位 / D7 第三转位 / Gm 第一转位
+# rootless：ii=A, V=B, I=A, IV=B；Aø half-dim-A，D7 alt-A，Gm 69-A，G7alt alt-B
+title: Autumn Leaves
+key: Gm   tempo: 108   swing: 0.62   time: 4
+# A
+Cm7 : dorian : 4 : rootlessA, root | F7 : mixolydian : 4 : rootlessB, inv3 | Bbmaj7 : ionian : 4 : rootlessA, root | Ebmaj7 : lydian, ionian : 4 : rootlessB, inv3 |
+Am7b5 : locrian #2, locrian : 4 : half-dim-A, inv1 | D7 : altered, phrygian dominant : 4 : alt-A, inv3 | Gm6 : melodic minor, dorian : 4 : 69-A, inv1 | G7alt : altered : 4 : alt-B |
+# A
+Cm7 : dorian : 4 : rootlessA, root | F7 : mixolydian : 4 : rootlessB, inv3 | Bbmaj7 : ionian : 4 : rootlessA, root | Ebmaj7 : lydian, ionian : 4 : rootlessB, inv3 |
+Am7b5 : locrian #2, locrian : 4 : half-dim-A, inv1 | D7 : altered, phrygian dominant : 4 : alt-A, inv3 | Gm6 : melodic minor, dorian : 4 : 69-A, inv1 | Gm6 : melodic minor, dorian : 4 : 69-A, inv1 |
+# B
+Am7b5 : locrian #2, locrian : 4 : half-dim-A, inv1 | D7 : altered, phrygian dominant : 4 : alt-A, inv3 | Gm6 : melodic minor, dorian : 4 : 69-A, inv1 | G7alt : altered : 4 : alt-B |
+Cm7 : dorian : 4 : rootlessA, root | F7 : mixolydian : 4 : rootlessB, inv3 | Bbmaj7 : ionian : 4 : rootlessA, root | Ebmaj7 : lydian, ionian : 4 : rootlessB, inv3 |
+# C
+Am7b5 : locrian #2, locrian : 4 : half-dim-A, inv1 | D7 : altered, phrygian dominant : 4 : alt-A, inv3 | Gm6 : melodic minor, dorian : 4 : 69-A, inv1 | Gm6 : melodic minor, dorian : 4 : 69-A, inv1 |
+Am7b5 : locrian #2, locrian : 4 : half-dim-A, inv1 | D7 : altered, phrygian dominant : 4 : alt-A, inv3 | Gm6 : melodic minor, dorian : 4 : 69-A, inv1 | G7alt : altered : 4 : alt-B |

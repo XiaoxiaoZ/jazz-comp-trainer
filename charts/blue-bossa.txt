@@ -1,0 +1,8 @@
+# Blue Bossa（C 小调）。bossa 用平直八分（swing 0.5）
+# ø 用 locrian #2，V7 用 altered，主和弦用 m6/9
+title: Blue Bossa
+key: Cm   tempo: 130   swing: 0.5   time: 4
+Cm7 : aeolian, dorian : 8 : rootlessA, root | Fm7 : dorian : 8 : rootlessB, inv2 |
+Dm7b5 : locrian #2, locrian : 4 : half-dim-A, half-dim-B | G7alt : altered, half-whole : 4 : alt-A, alt-B | Cm6 : melodic minor, aeolian : 8 : 69-A, rootlessA |
+Ebm7 : dorian : 4 : rootlessA, root | Ab7 : mixolydian : 4 : rootlessB, inv3 | Dbmaj7 : ionian, lydian : 8 : rootlessA, root |
+Dm7b5 : locrian #2, locrian : 4 : half-dim-A, half-dim-B | G7alt : altered, half-whole : 4 : alt-A, alt-B | Cm6 : melodic minor, aeolian : 4 : 69-A, rootlessA | Dm7b5 : locrian #2 : 2 : half-dim-B, half-dim-A | G7alt : altered : 2 : alt-B, alt-A |

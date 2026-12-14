@@ -1,0 +1,27 @@
+# 大调 ii-V-I rootless，12 个调。每个调先弹 A 排法（ii A, V B, I A），再弹 B 排法
+title: ii-V-I rootless, 12 keys
+key: C   tempo: 100   swing: 0.62   time: 4
+Dm9 : dorian : 4 : rootlessA | G13 : mixolydian : 4 : rootlessB | Cmaj9 : ionian : 4 : rootlessA | C69 : ionian : 4 : 69-A |
+Dm9 : dorian : 4 : rootlessB | G13 : mixolydian : 4 : rootlessA | Cmaj9 : ionian : 4 : rootlessB | C69 : ionian : 4 : 69-B |
+Gm9 : dorian : 4 : rootlessA | C13 : mixolydian : 4 : rootlessB | Fmaj9 : ionian : 4 : rootlessA | F69 : ionian : 4 : 69-A |
+Gm9 : dorian : 4 : rootlessB | C13 : mixolydian : 4 : rootlessA | Fmaj9 : ionian : 4 : rootlessB | F69 : ionian : 4 : 69-B |
+Cm9 : dorian : 4 : rootlessA | F13 : mixolydian : 4 : rootlessB | Bbmaj9 : ionian : 4 : rootlessA | Bb69 : ionian : 4 : 69-A |
+Cm9 : dorian : 4 : rootlessB | F13 : mixolydian : 4 : rootlessA | Bbmaj9 : ionian : 4 : rootlessB | Bb69 : ionian : 4 : 69-B |
+Fm9 : dorian : 4 : rootlessA | Bb13 : mixolydian : 4 : rootlessB | Ebmaj9 : ionian : 4 : rootlessA | Eb69 : ionian : 4 : 69-A |
+Fm9 : dorian : 4 : rootlessB | Bb13 : mixolydian : 4 : rootlessA | Ebmaj9 : ionian : 4 : rootlessB | Eb69 : ionian : 4 : 69-B |
+Bbm9 : dorian : 4 : rootlessA | Eb13 : mixolydian : 4 : rootlessB | Abmaj9 : ionian : 4 : rootlessA | Ab69 : ionian : 4 : 69-A |
+Bbm9 : dorian : 4 : rootlessB | Eb13 : mixolydian : 4 : rootlessA | Abmaj9 : ionian : 4 : rootlessB | Ab69 : ionian : 4 : 69-B |
+Ebm9 : dorian : 4 : rootlessA | Ab13 : mixolydian : 4 : rootlessB | Dbmaj9 : ionian : 4 : rootlessA | Db69 : ionian : 4 : 69-A |
+Ebm9 : dorian : 4 : rootlessB | Ab13 : mixolydian : 4 : rootlessA | Dbmaj9 : ionian : 4 : rootlessB | Db69 : ionian : 4 : 69-B |
+Abm9 : dorian : 4 : rootlessA | Db13 : mixolydian : 4 : rootlessB | Gbmaj9 : ionian : 4 : rootlessA | Gb69 : ionian : 4 : 69-A |
+Abm9 : dorian : 4 : rootlessB | Db13 : mixolydian : 4 : rootlessA | Gbmaj9 : ionian : 4 : rootlessB | Gb69 : ionian : 4 : 69-B |
+Dbm9 : dorian : 4 : rootlessA | Gb13 : mixolydian : 4 : rootlessB | Bmaj9 : ionian : 4 : rootlessA | B69 : ionian : 4 : 69-A |
+Dbm9 : dorian : 4 : rootlessB | Gb13 : mixolydian : 4 : rootlessA | Bmaj9 : ionian : 4 : rootlessB | B69 : ionian : 4 : 69-B |
+Gbm9 : dorian : 4 : rootlessA | B13 : mixolydian : 4 : rootlessB | Emaj9 : ionian : 4 : rootlessA | E69 : ionian : 4 : 69-A |
+Gbm9 : dorian : 4 : rootlessB | B13 : mixolydian : 4 : rootlessA | Emaj9 : ionian : 4 : rootlessB | E69 : ionian : 4 : 69-B |
+Bm9 : dorian : 4 : rootlessA | E13 : mixolydian : 4 : rootlessB | Amaj9 : ionian : 4 : rootlessA | A69 : ionian : 4 : 69-A |
+Bm9 : dorian : 4 : rootlessB | E13 : mixolydian : 4 : rootlessA | Amaj9 : ionian : 4 : rootlessB | A69 : ionian : 4 : 69-B |
+Em9 : dorian : 4 : rootlessA | A13 : mixolydian : 4 : rootlessB | Dmaj9 : ionian : 4 : rootlessA | D69 : ionian : 4 : 69-A |
+Em9 : dorian : 4 : rootlessB | A13 : mixolydian : 4 : rootlessA | Dmaj9 : ionian : 4 : rootlessB | D69 : ionian : 4 : 69-B |
+Am9 : dorian : 4 : rootlessA | D13 : mixolydian : 4 : rootlessB | Gmaj9 : ionian : 4 : rootlessA | G69 : ionian : 4 : 69-A |
+Am9 : dorian : 4 : rootlessB | D13 : mixolydian : 4 : rootlessA | Gmaj9 : ionian : 4 : rootlessB | G69 : ionian : 4 : 69-B |

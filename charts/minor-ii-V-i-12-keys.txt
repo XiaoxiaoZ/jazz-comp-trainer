@@ -1,0 +1,27 @@
+# 小调 ii-V-i，12 个调。每个调先弹 A 排法，再弹 B 排法
+title: minor ii-V-i, 12 keys
+key: Cm   tempo: 100   swing: 0.62   time: 4
+Dm7b5 : locrian #2 : 4 : half-dim-A | G7alt : altered : 4 : alt-A | Cm(maj7) : melodic minor : 4 : rootlessA | Cm6 : melodic minor : 4 : 69-A |
+Dm7b5 : locrian #2 : 4 : half-dim-B | G7alt : altered : 4 : alt-B | Cm(maj7) : melodic minor : 4 : rootlessB | Cm6 : melodic minor : 4 : 69-B |
+Gm7b5 : locrian #2 : 4 : half-dim-A | C7alt : altered : 4 : alt-A | Fm(maj7) : melodic minor : 4 : rootlessA | Fm6 : melodic minor : 4 : 69-A |
+Gm7b5 : locrian #2 : 4 : half-dim-B | C7alt : altered : 4 : alt-B | Fm(maj7) : melodic minor : 4 : rootlessB | Fm6 : melodic minor : 4 : 69-B |
+Cm7b5 : locrian #2 : 4 : half-dim-A | F7alt : altered : 4 : alt-A | Bbm(maj7) : melodic minor : 4 : rootlessA | Bbm6 : melodic minor : 4 : 69-A |
+Cm7b5 : locrian #2 : 4 : half-dim-B | F7alt : altered : 4 : alt-B | Bbm(maj7) : melodic minor : 4 : rootlessB | Bbm6 : melodic minor : 4 : 69-B |
+Fm7b5 : locrian #2 : 4 : half-dim-A | Bb7alt : altered : 4 : alt-A | Ebm(maj7) : melodic minor : 4 : rootlessA | Ebm6 : melodic minor : 4 : 69-A |
+Fm7b5 : locrian #2 : 4 : half-dim-B | Bb7alt : altered : 4 : alt-B | Ebm(maj7) : melodic minor : 4 : rootlessB | Ebm6 : melodic minor : 4 : 69-B |
+Bbm7b5 : locrian #2 : 4 : half-dim-A | Eb7alt : altered : 4 : alt-A | Abm(maj7) : melodic minor : 4 : rootlessA | Abm6 : melodic minor : 4 : 69-A |
+Bbm7b5 : locrian #2 : 4 : half-dim-B | Eb7alt : altered : 4 : alt-B | Abm(maj7) : melodic minor : 4 : rootlessB | Abm6 : melodic minor : 4 : 69-B |
+Ebm7b5 : locrian #2 : 4 : half-dim-A | Ab7alt : altered : 4 : alt-A | Dbm(maj7) : melodic minor : 4 : rootlessA | Dbm6 : melodic minor : 4 : 69-A |
+Ebm7b5 : locrian #2 : 4 : half-dim-B | Ab7alt : altered : 4 : alt-B | Dbm(maj7) : melodic minor : 4 : rootlessB | Dbm6 : melodic minor : 4 : 69-B |
+Abm7b5 : locrian #2 : 4 : half-dim-A | Db7alt : altered : 4 : alt-A | Gbm(maj7) : melodic minor : 4 : rootlessA | Gbm6 : melodic minor : 4 : 69-A |
+Abm7b5 : locrian #2 : 4 : half-dim-B | Db7alt : altered : 4 : alt-B | Gbm(maj7) : melodic minor : 4 : rootlessB | Gbm6 : melodic minor : 4 : 69-B |
+Dbm7b5 : locrian #2 : 4 : half-dim-A | Gb7alt : altered : 4 : alt-A | Bm(maj7) : melodic minor : 4 : rootlessA | Bm6 : melodic minor : 4 : 69-A |
+Dbm7b5 : locrian #2 : 4 : half-dim-B | Gb7alt : altered : 4 : alt-B | Bm(maj7) : melodic minor : 4 : rootlessB | Bm6 : melodic minor : 4 : 69-B |
+Gbm7b5 : locrian #2 : 4 : half-dim-A | B7alt : altered : 4 : alt-A | Em(maj7) : melodic minor : 4 : rootlessA | Em6 : melodic minor : 4 : 69-A |
+Gbm7b5 : locrian #2 : 4 : half-dim-B | B7alt : altered : 4 : alt-B | Em(maj7) : melodic minor : 4 : rootlessB | Em6 : melodic minor : 4 : 69-B |
+Bm7b5 : locrian #2 : 4 : half-dim-A | E7alt : altered : 4 : alt-A | Am(maj7) : melodic minor : 4 : rootlessA | Am6 : melodic minor : 4 : 69-A |
+Bm7b5 : locrian #2 : 4 : half-dim-B | E7alt : altered : 4 : alt-B | Am(maj7) : melodic minor : 4 : rootlessB | Am6 : melodic minor : 4 : 69-B |
+Em7b5 : locrian #2 : 4 : half-dim-A | A7alt : altered : 4 : alt-A | Dm(maj7) : melodic minor : 4 : rootlessA | Dm6 : melodic minor : 4 : 69-A |
+Em7b5 : locrian #2 : 4 : half-dim-B | A7alt : altered : 4 : alt-B | Dm(maj7) : melodic minor : 4 : rootlessB | Dm6 : melodic minor : 4 : 69-B |
+Am7b5 : locrian #2 : 4 : half-dim-A | D7alt : altered : 4 : alt-A | Gm(maj7) : melodic minor : 4 : rootlessA | Gm6 : melodic minor : 4 : 69-A |
+Am7b5 : locrian #2 : 4 : half-dim-B | D7alt : altered : 4 : alt-B | Gm(maj7) : melodic minor : 4 : rootlessB | Gm6 : melodic minor : 4 : 69-B |

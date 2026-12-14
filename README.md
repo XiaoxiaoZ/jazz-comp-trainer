@@ -69,7 +69,7 @@ Each chord is `chord : scales : beats : voicings`; the last three are optional.
   `Dm7 : dorian, aeolian, minor pentatonic : 4 : rootlessA, guide-3-7-9-13`
 - Built-in voicing keywords: `root`, `inv1`, `inv2`, `inv3`, `rootlessA`, `rootlessB`, `shell137`, `shell173`, `drop2`.
 
-Example charts are in `charts/`.
+Example charts are in `charts/`: four standards (`autumn-leaves`, `blue-bossa`, `fly-me-to-the-moon`, `mack-the-knife`) with a scale and a voicing chosen for every chord, ii-V-I drills in 12 keys (`ii-V-I-rootless-12-keys`, `minor-ii-V-i-12-keys`), and shorter progressions. Open one by typing its path, such as `charts/autumn-leaves.txt`, in the File box and clicking Open.
 
 ### Custom voicings
 
