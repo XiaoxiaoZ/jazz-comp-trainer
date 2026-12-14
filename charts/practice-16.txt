@@ -1,6 +1,6 @@
 title: 16-bar practice (ii-V in several keys)
-key: C   tempo: 150   swing: 0.62
-Dm7 : dorian, aeolian, minor pentatonic : 4 : rootlessA, guide-3-7-9-13 | G7 : altered | Cmaj7 | % |
-Fm7 | Bb7 | Ebmaj7 | % |
-Am7b5 | D7 : phrygian dominant | Gm7 | C7 |
-Fmaj7 : lydian | Bb7 : lydian dominant | Em7 A7alt | Dm7 G7 |
+key: C   tempo: 150   swing: 0.62   time: 4
+Dm7 : minor pentatonic, dorian : 4 : rootlessA | G7 : altered : 4 | Cmaj7 : 4 | Cmaj7 : 4 |
+Fm7 : 4 | Bb7 : 4 | Ebmaj7 : 4 | Ebmaj7 : 4 |
+Am7b5 : 4 | D7 : phrygian dominant : 4 | Gm7 : 4 | C7 : 4 |
+Fmaj7 : lydian : 4 | Bb7 : lydian dominant : 4 | Em7 : 2 | A7alt : 2 | Dm7 : 2 | G7 : 2 |

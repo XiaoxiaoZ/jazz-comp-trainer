@@ -22,13 +22,17 @@ It is an original app in the same spirit as play-along tools such as iReal Pro, 
 
 Sound comes from a built-in SoundFont synthesizer (rustysynth); no DAW or plugin is needed.
 
-## Getting started
+## Download (Windows)
+
+1. Download `jazz-comp-trainer-v0.1.0-windows-x64.zip` from [Releases](https://github.com/XiaoxiaoZ/jazz-comp-trainer/releases/latest).
+2. Unzip it anywhere you can write to (e.g. Documents), and double-click `jazz-comp-trainer.exe`.
+
+The zip includes the SoundFont and the example charts. The program is not code-signed, so Windows SmartScreen may warn on first launch: click "More info" → "Run anyway". Charts, custom voicings and settings are saved in the program's folder.
+
+## Building from source
 
 1. Install Rust (stable).
-2. Download the SoundFont. It is not in the repository. The app uses GeneralUser GS v2.0.3 by S. Christian Collins, which is free to use:
-   ```
-   curl -L -o assets/GeneralUser-GS.sf2 https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/main/GeneralUser-GS.sf2
-   ```
+2. Get the SoundFont, which is not in the repository: GeneralUser GS v2.0.3 by S. Christian Collins, free to use, from [the author's site](https://www.schristiancollins.com/generaluser.php) or [its GitHub repository](https://github.com/mrbumpy409/GeneralUser-GS). Save `GeneralUser-GS.sf2` as `assets/GeneralUser-GS.sf2`.
 3. Run it:
    ```
    cargo run --release                              # opens the GUI with the default chart
@@ -132,4 +136,4 @@ An alternative design: an LED strip along the back edge of a full-size piano, dr
 
 ## License
 
-[MIT](LICENSE). The SoundFont (GeneralUser GS) is not part of this repository and has its own license.
+[MIT](LICENSE). The SoundFont (GeneralUser GS) is not part of this repository; it is included in the release zip under its own license (`assets/GeneralUser-GS-LICENSE.txt`).

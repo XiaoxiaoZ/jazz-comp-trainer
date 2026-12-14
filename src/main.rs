@@ -212,8 +212,20 @@ fn lights(from_channel: Option<u8>) -> Result<(), Box<dyn Error>> {
 }
 
 fn main() {
+    // 双击 exe 或从快捷方式启动时，工作目录可能不是程序所在目录；谱、音色库、设置都按相对路径找，
+    // 所以当前目录里没有 charts/ 而程序旁边有时，切到程序目录。
+    if !std::path::Path::new("charts").is_dir() {
+        if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())) {
+            if dir.join("charts").is_dir() {
+                let _ = std::env::set_current_dir(dir);
+            }
+        }
+    }
     i18n::load();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.is_empty() {
+        hide_own_console();
+    }
     let result = match args.first().map(String::as_str) {
         Some("monitor") => monitor(
             args.get(1).and_then(|s| s.parse().ok()),
@@ -254,3 +266,23 @@ fn main() {
         std::process::exit(1);
     }
 }
+
+/// 双击 exe 打开图形界面时，Windows 会顺带开一个空的控制台窗口；只有这个窗口是本程序独占的
+/// （不是从命令行启动的）才把它关掉，命令行里运行时输出照常。
+#[cfg(windows)]
+fn hide_own_console() {
+    unsafe extern "system" {
+        fn GetConsoleProcessList(list: *mut u32, count: u32) -> u32;
+        fn FreeConsole() -> i32;
+    }
+    let mut ids = [0u32; 4];
+    // SAFETY: 传入的缓冲区长度和实际一致；两个都是 kernel32 的普通调用
+    unsafe {
+        if GetConsoleProcessList(ids.as_mut_ptr(), ids.len() as u32) == 1 {
+            FreeConsole();
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn hide_own_console() {}

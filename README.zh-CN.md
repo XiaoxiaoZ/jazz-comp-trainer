@@ -2,6 +2,13 @@
 
 [English](README.md) | 中文
 
+## 下载（Windows）
+
+1. 从 [Releases](https://github.com/XiaoxiaoZ/jazz-comp-trainer/releases/latest) 下载 `jazz-comp-trainer-v0.1.0-windows-x64.zip`。
+2. 解压到一个有写入权限的地方（比如"文档"），双击 `jazz-comp-trainer.exe`。
+
+zip 里已经带了音色库和示例谱。程序没有代码签名，第一次打开时 Windows SmartScreen 可能会拦：点"更多信息"→"仍要运行"。谱、自定义 voicing 和设置都存在程序所在的文件夹里。
+
 （项目最初叫 jazz-practice，是"和弦进行 + 分层亮灯"练习器，后转为伴奏练习软件，见下。）
 
 ## 方向（2026-12-13 定）：伴奏练习软件
@@ -23,8 +30,7 @@
 - `src/arrange.rs`：编排——swing ride + 2/4 踩镲 + 底鼓轻踩 + 随机军鼓 comping；钢琴按默认 voicing 弹 Charleston 等节奏型；
   节拍器默认只响 2、4 拍；1 小节预备拍
 - `src/audio.rs`：rustysynth 合成 + cpal 实时输出（事件在音频回调里按采样点触发）；也能离线渲染 WAV
-- 音色库：GeneralUser GS v2.0.3（S. Christian Collins，免费可自由使用），**不进仓库**，放在 `assets/GeneralUser-GS.sf2`：
-  `curl -L -o assets/GeneralUser-GS.sf2 https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/main/GeneralUser-GS.sf2`
+- 音色库：GeneralUser GS v2.0.3（S. Christian Collins，免费可自由使用），**不进仓库**。自己编译时从[作者网站](https://www.schristiancollins.com/generaluser.php)或[它的 GitHub 仓库](https://github.com/mrbumpy409/GeneralUser-GS)下载 `GeneralUser-GS.sf2`，放在 `assets/GeneralUser-GS.sf2`（Release 的 zip 里已经带了）
 - 播放：`jazz-comp-trainer play charts/ii-V-I.txt [--click 24|all|off] [--2feel] [--no-drums] [--no-bass] [--no-comp] [--choruses N] [--tempo N] [--seed N] [--wav 输出.wav]`
 - 试听样例在 `renders/`
 - 查看：`jazz-comp-trainer chart charts/ii-V-I.txt`（每个和弦的音阶、角色、所有 voicing，以及 walking / 2-feel bass）
@@ -130,4 +136,4 @@ EasyPlay 的键灯无法由外部控制（见上），改为在雅马哈电钢�
 
 ## 许可证
 
-[MIT](LICENSE)。音色库 GeneralUser GS 不在本仓库里，适用它自己的许可。
+[MIT](LICENSE)。音色库 GeneralUser GS 不在本仓库里；Release 的 zip 里带了一份，适用它自己的许可（`assets/GeneralUser-GS-LICENSE.txt`）。
