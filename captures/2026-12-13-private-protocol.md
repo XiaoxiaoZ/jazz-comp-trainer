@@ -1,5 +1,7 @@
 # EasyPlay2 私有蓝牙协议（来自 hub.cubyfun.com 前端代码，2026-12-13）
 
+[English](2026-12-13-private-protocol.en.md) | 中文
+
 来源：官方支持页 https://hub.cubyfun.com/ （标题 "EP2 Support — Cubyfun"）的打包脚本
 `/assets/index-CIZ73wq2.js`。用 Web Bluetooth 连接名字以 `EP2-MIDI` 开头的设备。
 

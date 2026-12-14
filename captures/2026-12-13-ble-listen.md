@@ -1,5 +1,7 @@
 # 2026-12-13 蓝牙只读监听（`cargo run -- ble-listen`）
 
+[English](2026-12-13-ble-listen.en.md) | 中文
+
 设备：`EP2-MIDI-2AA2`（E0:50:0D:F7:2A:A3）。只订阅通知，没有写入任何东西。
 
 ## GATT 服务

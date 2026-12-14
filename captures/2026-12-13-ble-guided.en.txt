@@ -1,0 +1,16 @@
+English translation of 2026-12-13-ble-guided.txt (guided Bluetooth capture, one action per step)
+
+== Step 1: touch nothing (baseline)  (0 MIDI packets)
+== Step 2: turn the lights OFF in the menu  (0 MIDI packets)
+   [private] 55 01 A6 A0 11 00 00 00 C8 21 B4 06 02 00 01 0F 00 6A  |U........!.......j|
+== Step 3: turn the lights ON in the menu  (0 MIDI packets)
+   [private] 55 01 A6 AC 11 00 00 00 5E 21 B4 06 02 00 01 0F 64 51  |U.......^!......dQ|
+   [private] 55 01 A6 AF 11 00 00 00 F8 21 B4 06 02 00 01 0F 00 6A  |U........!.......j|
+== Step 4: turn only the LEFT knob a few notches  (0 MIDI packets)
+== Step 5: turn only the RIGHT knob a few notches  (0 MIDI packets)
+== Step 6: press the Shortcut key once (switch light effect)  (0 MIDI packets)
+== Step 7: press the Shortcut key again  (0 MIDI packets)
+== Step 8: press a few keys  (0 MIDI packets)
+
+Note: step 8 has no MIDI packets because no keys were actually pressed during that step.
+Only the light switch (steps 2-3) makes the private channel send anything; the knobs and Shortcut key send nothing.

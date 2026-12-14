@@ -1,127 +1,131 @@
-# jazz-comp-trainer：爵士伴奏练习软件
+# jazz-comp-trainer
 
-（项目最初叫 jazz-practice，是"和弦进行 + 分层亮灯"练习器，后转为伴奏练习软件，见下。）
+English | [中文](README.zh-CN.md)
 
-## 方向（2026-12-13 定）：伴奏练习软件
-不再依赖实体灯。做一个同类于 iReal Pro 的原创练习软件（界面、名字、曲库都是自己的）：
-- 和弦谱编辑与播放（速度、swing、预备拍、循环），节拍器可只响 **2、4 拍**
-- 程序生成的爵士鼓（swing ride、2/4 踩镲、comping）和 walking bass（也可 2-feel）
-- 每个和弦给出 voicing 选项由用户挑：原位/各转位、rootless A/B、shell、drop 2
-- 每个和弦给出音阶候选由用户挑，可**自定义音阶**
-- 显示当前/下一个和弦、和弦音/张力音/避免音；可接 MIDI 键盘看自己弹的音
-- 技术：Rust + egui 桌面程序；声音用内置 SoundFont 合成（rustysynth），以后鼓可换成真人 loop
+A desktop practice app for jazz comping and improvisation, written in Rust. You write a chord chart; it plays it back with swing drums, a walking bass and piano comping, and shows you, chord by chord, the scales and voicings **you** chose.
 
-### 已完成：core 第一部分
-- `src/theory.rs`：音名、和弦符号解析（maj7/m7/7/m7b5/dim7/sus/alt/#11/b9/斜线低音…）、23 个内置音阶、
-  按和弦给音阶候选（第一个是默认）、自定义音阶（以 C 为根写音名，可存成文本再读回）、
-  音的角色（和弦音 / 张力音 / 避免音 = 高于和弦音半音，属七的 b9 除外 / 音阶外）
-- `src/chart.rs`：和弦谱格式（见文件头），`%` 重复，一小节可写多个和弦平分
-- `src/voicing.rs`：voicing 选项（rootless A/B、shell 1-3-7 / 1-7-3、drop 2、原位、各转位），9/13 度按所选音阶取（如 altered 上自动用 b9、b13）
-- `src/bass.rs`：walking bass / 2-feel。每个和弦第一拍弹根音（斜线和弦弹低音），最后一拍用接近音（半音、五度、音阶级进）引向下一个根音，中间拍走和弦音/音阶音；音域 E1–G3，不出现大跳；同一 seed 结果固定
-- `src/arrange.rs`：编排——swing ride + 2/4 踩镲 + 底鼓轻踩 + 随机军鼓 comping；钢琴按默认 voicing 弹 Charleston 等节奏型；
-  节拍器默认只响 2、4 拍；1 小节预备拍
-- `src/audio.rs`：rustysynth 合成 + cpal 实时输出（事件在音频回调里按采样点触发）；也能离线渲染 WAV
-- 音色库：GeneralUser GS v2.0.3（S. Christian Collins，免费可自由使用），**不进仓库**，放在 `assets/GeneralUser-GS.sf2`：
-  `curl -L -o assets/GeneralUser-GS.sf2 https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/main/GeneralUser-GS.sf2`
-- 播放：`jazz-comp-trainer play charts/ii-V-I.txt [--click 24|all|off] [--2feel] [--no-drums] [--no-bass] [--no-comp] [--choruses N] [--tempo N] [--seed N] [--wav 输出.wav]`
-- 试听样例在 `renders/`
-- 查看：`jazz-comp-trainer chart charts/ii-V-I.txt`（每个和弦的音阶、角色、所有 voicing，以及 walking / 2-feel bass）
+It is an original app in the same spirit as play-along tools such as iReal Pro, with its own interface, name and charts.
 
-## 目标（最初设想）
-- 按写好的和弦进行播放，带 swing 节拍
-- 屏幕显示当前和弦（以及下一个和弦）
-- 键盘灯分层显示当前和弦可用的音：
-  - 和弦音（1 3 5 7）：亮色
-  - 张力音（由指定的音阶决定）：暗色
-  - 避免音：不亮或警示色
-  - 可选：V→I 解决时标出 guide tone（3、7 级的半音解决）
-- 换和弦前提前约半拍切换灯
+![Screenshot](docs/gui.png)
 
-## 已定的决定
-- 每个和弦用什么音阶由用户指定，程序不从调去推导
-  （V7 上常用 altered、半全音阶、Phrygian dominant 等）
-- 走钢琴键盘路线
-- 语言：Rust（midir 负责 MIDI）
+## Features
 
-## 输入格式（草案）
+- **Chord charts**: edit and play them, with tempo, swing, a count-in bar and looping. The chart is drawn as a lead sheet; click a chord to select it.
+- **Band**: generated swing drums (ride, hi-hat on 2 and 4, feathered kick, random snare comping), a walking bass (or 2-feel) and piano comping.
+- **Metronome** on beats 2 and 4 only, on every beat, or off.
+- **Scales, picked by you**: for each chord the app offers candidate scales (the first one is the default) and you choose. The program never derives scales from the key: on a V7 you decide between altered, half-whole, Phrygian dominant, mixolydian and so on. 23 scales are built in, and you can add **custom scales**.
+- **Voicings, picked by you**: root position and inversions, rootless A/B, shells (1-3-7 / 1-7-3), drop 2, and **custom voicings** written as scale degrees. 9ths and 13ths follow the chosen scale, so on G7 altered a 9 becomes b9 and a 13 becomes b13.
+- **Several scales and voicings per chord**: they are shown side by side; you pick which one the keyboard shows, and the first one drives the accompaniment.
+- **Keyboard view**: every note of the current scale is labeled with its degree and colored by role: chord tone, tension, avoid note. The comping voicing is marked with dots. The display switches half a beat before the chord changes.
+- **MIDI input**: connect a MIDI keyboard and see the notes you play on the keyboard view, with their role.
+- **Autosave**: choices made in the window (scales, voicings, tempo, swing) are saved back to the chart file.
+
+Sound comes from a built-in SoundFont synthesizer (rustysynth); no DAW or plugin is needed.
+
+## Getting started
+
+1. Install Rust (stable).
+2. Download the SoundFont. It is not in the repository. The app uses GeneralUser GS v2.0.3 by S. Christian Collins, which is free to use:
+   ```
+   curl -L -o assets/GeneralUser-GS.sf2 https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/main/GeneralUser-GS.sf2
+   ```
+3. Run it:
+   ```
+   cargo run --release                              # opens the GUI with the default chart
+   cargo run --release -- gui charts/ii-V-I.txt     # opens a given chart
+   ```
+
+The interface text is currently in Chinese.
+
+## The window
+
+- **Top**: play/stop, tempo, swing, metronome (2 and 4 / every beat / off), bass (walking / 2-feel / off), drums, piano, loop.
+- **Left**: the chart as text. Open, save, or apply your edits.
+- **Center**: the current and next chord; the selected scales, each as a row of note names and degrees (e.g. `1 9 b3 11 5 13 b7`) colored by role; the selected voicings; the lead sheet; the keyboard.
+  Keyboard colors: orange = chord tone, blue = tension, red = avoid note, black dot = comping voicing, green outline = a key you are playing.
+- **Right**: pick scales and voicings for the selected chord (each voicing lists its actual notes); add custom voicings (saved in `voicings.txt`) and custom scales (saved in `scales.txt`).
+- **Bottom**: choose and connect a MIDI input device.
+
+Changes take effect the next time you press play.
+
+## Chart format
+
 ```
 key: C   tempo: 140   swing: 0.6
 Dm7 : dorian : 4 | G7 : altered : 4 | Cmaj7 : lydian : 8
 ```
 
-## 架构
-- core：解析进行 → 时间轴上的 (Chord, Scale, ToneRole per pitch)
-- trait Display：屏幕模拟器（先做）/ 实体灯（后接）
-- MIDI 输入：读实际按的键，用来反馈
+Each chord is `chord : scales : beats : voicings`; the last three are optional.
 
-## 当前进度：第一步（MIDI 连通）
+- `%` repeats the previous bar. A bar can hold several chords, which split it evenly.
+- Chord symbols: maj7, m7, 7, m7b5, dim7, sus, alt, #11, b9, slash bass, and more.
+- Several scales or voicings are separated by commas:
+  `Dm7 : dorian, aeolian, minor pentatonic : 4 : rootlessA, guide-3-7-9-13`
+- Built-in voicing keywords: `root`, `inv1`, `inv2`, `inv3`, `rootlessA`, `rootlessB`, `shell137`, `shell173`, `drop2`.
+
+Example charts are in `charts/`.
+
+### Custom voicings
+
+Write degrees from low to high, for example `3 7 9 13`, `b7 9 3 13`, or `1 4 b7 b3 5` (a "So What" voicing).
+
+- 1, 3, 5, 7, 9, 11 and 13 take their actual note from the current chord and chosen scale. The same `3 7 9 13` gives:
+  - F C E B on Dm7 dorian
+  - B F Ab Eb on G7 altered
+  - B F A E on G7 mixolydian
+- To fix a note, write an accidental: `b9`, `#9`, `#11`, `b13`, `b3`, `b5`, `#5`, `6`, `b7`, `2`, `4`.
+
+Once saved, a custom voicing can be used on any chord, by name in a chart (`G7 : altered : 4 : guide-3-7-9-13`) or from the list in the window. Three examples are included in `voicings.txt`.
+
+### Several scales and voicings per chord
+
+- All selected scales are listed as rows; click a row and the keyboard shows that scale. Voicings work the same way.
+- The accompaniment and bass use the first one (marked ①). "设为伴奏用" (use for accompaniment) next to any other option moves it to the front.
+- If a chart file cannot be read, the error is shown and nothing is saved automatically, so the file is never overwritten by the default chart.
+
+## Command line
+
 ```
-cargo run                          # 列出所有 MIDI 输入/输出端口
-cargo run -- monitor [端口号]      # 打印 note on/off，回车退出
-cargo run -- monitor [端口号] 20   # 监听 20 秒后退出
+jazz-comp-trainer                       # GUI
+jazz-comp-trainer gui <chart>           # GUI with a chart
+jazz-comp-trainer play <chart> [--click 24|all|off] [--2feel] [--no-drums] [--no-bass] [--no-comp]
+                               [--choruses N] [--tempo N] [--seed N] [--wav out.wav]
+jazz-comp-trainer chart <chart>         # print each chord's scale, note roles, all voicings, walking and 2-feel bass
+jazz-comp-trainer ports                 # list MIDI input and output ports
+jazz-comp-trainer monitor [port] [secs] # print incoming note on/off
 ```
 
-## 硬件笔记：Cubyfun EasyPlay 2 Pro（USB-C）
-- Windows 免驱，端口名 `EASYPLAY2 MIDI`（输入 + 输出），USB VID_0C45 PID_7320
-- 按键发标准 Note On/Off，**通道 16**，**力度固定 127**；已见到的音域 E4–C6
-- 灯光测试（`cargo run -- lights [起始通道]`）：**USB MIDI 的 Note On 控制不了键灯**
-  - ch1、ch16：力度 1/40/80/127、四音和弦，都不亮
-  - ch1–9、ch11–16 逐个发 C5，都不亮
-  - ch16 上 MIDI 36–96 逐音扫描，都不亮
-- 琴收到 USB 发来的 Note On 会**发声**但**不亮灯**；本地按键时灯会亮。说明灯只跟随本地按键，外部音符只走发声
-- ⚠️ **往 ch10 发 Note On 会让琴卡死并从 USB 掉线**（复现 2 次），按键也失灵，需要关机重启。不要往 ch10 发消息
-- 推测灯光只能通过官方 App 的私有协议控制（可能走蓝牙），留待以后逆向；先用屏幕模拟器做 Display
+Sample renders are in `renders/`.
 
-## 路线
-1. 用 midir 列出 Windows 上所有 MIDI 输入/输出端口，确认硬件被识别
-2. 打印按键的 note on/off
-3. 写 core 和屏幕模拟器
+## Code layout
 
-## 实体灯：WS2812 灯带 + M5Stack Core（选定方案）
-EasyPlay 的键灯无法由外部控制（见上），改为在雅马哈电钢琴后沿贴一条 WS2812B 灯带，由 M5Stack Core 驱动。
+| File | What it does |
+|---|---|
+| `src/theory.rs` | Note names, chord symbol parsing, built-in and custom scales, scale candidates per chord, note roles (chord tone / tension / avoid note: a half step above a chord tone, except b9 on a dominant / outside the scale), custom voicing storage |
+| `src/chart.rs` | Chart parsing and writing |
+| `src/voicing.rs` | Voicing options and custom voicings; extensions resolved from the chosen scale |
+| `src/bass.rs` | Walking bass and 2-feel: the root (or slash bass) on beat 1, an approach note into the next root on the last beat, chord and scale tones in between; range E1–G3, no large leaps; deterministic for a given seed |
+| `src/arrange.rs` | Drums, piano comping rhythms (Charleston and others), metronome, count-in |
+| `src/audio.rs` | rustysynth synthesis with real-time cpal output (events fire sample-accurately in the audio callback); offline WAV rendering |
+| `src/gui.rs` | The egui interface |
+| `src/ble.rs`, `src/strip.rs`, `device/` | Hardware experiments, see below |
 
-**采购清单**：WS2812B 144 灯/米 5V 灯带 2 m（88 键约需 1.22 m / 176 颗）；5V 4A 电源；330 Ω 电阻（串在数据线）；
-1000 µF/10 V 电容（并在灯带电源）；杜邦线或 Grove 线；可选带乳白扩散罩的铝槽。
+## Hardware experiments
 
-**接线**：灯带 DIN ← 330 Ω ← M5 Port C 的 GPIO17（先拔掉原来的 RGB 单元）；灯带 5V/GND 接外部电源；
-**电源 GND 和 M5 的 GND 要连在一起**；不要用 M5 给灯带供电。
+The project started as a practice tool that would light keys on a real keyboard, in layers: chord tones bright, tensions dim, avoid notes off or in a warning color. That part is on hold; the on-screen keyboard does the job for now.
 
-**软件**：
-- `device/piano_leds.py`：M5 上的 MicroPython 程序，串口一行一条命令（C/R/B/S/?/Q，见文件头），带总电流上限。
-  用 M5code 仓库的工具装到 `/flash/piano_leds.py`；不改桌宠的 `main.py`，M5 重启即回到桌宠。
-- `src/strip.rs`：键位几何（后沿处 C–E 五等分、F–B 七等分）→ 灯号，两点校准（最低/最高键对准的灯号），串口驱动。
-- `jazz-comp-trainer strip-test`：逐键走一遍 A0→C8，再显示一个分层示例。
+### Cubyfun EasyPlay 2 Pro
 
-## 图形界面
+- Class-compliant USB MIDI on Windows (port `EASYPLAY2 MIDI`). Keys send Note On/Off on **channel 16** (channel 1 over Bluetooth MIDI), velocity fixed at 127.
+- **Its key lights cannot be controlled over USB MIDI.** Incoming notes play a sound but light nothing, on every channel and velocity we tried.
+- ⚠️ **Sending a Note On on channel 10 freezes the keyboard** and drops it from USB; it needs a power cycle. Don't send anything on channel 10.
+- Its private Bluetooth protocol (frame format and CRC) is documented in [`captures/2026-12-13-private-protocol.md`](captures/2026-12-13-private-protocol.md). No command for lighting individual keys has been found.
 
-直接运行（不带参数）就是图形界面，`jazz-comp-trainer gui 谱文件` 可直接打开某个谱；原来的端口列表改成 `ports` 子命令。
+### WS2812 LED strip + M5Stack Core
 
-![界面截图](docs/gui.png)
+An alternative design: an LED strip along the back edge of a full-size piano, driven by an M5Stack Core over serial. `device/piano_leds.py` is the MicroPython program for the M5, `src/strip.rs` maps keys to LEDs, and `jazz-comp-trainer strip-test` walks through all keys. Written but not yet tested on hardware.
 
-- 上方：播放/停止、速度、swing、节拍器（2、4 拍 / 每拍 / 关）、Bass（walking / 2-feel / 关）、鼓、钢琴、循环。
-- 左边：和弦谱文本，可打开、保存、应用改动。格式 `和弦 : 音阶 : 拍数 : voicing`，后三项可省；
-  voicing 关键字：root、inv1、inv2、inv3、rootlessA、rootlessB、shell137、shell173、drop2。
-- 中间：当前和弦（播放时提前半拍切换）、下一个和弦；当前音阶的每个音和级数（1 9 b3 11 5 13 b7 这种写法，按角色上色）；
-  谱面每格写和弦名和音阶名（点选和弦）；键盘上每个音阶内的键标出级数，键盘配色
-  （橙=和弦音、蓝=张力音、红=避免音、黑点=伴奏 voicing、绿框=你按的键）。
-- 右边：给选中的和弦挑音阶和 voicing（每个 voicing 都列出具体音），自定义 voicing（存在 `voicings.txt`），以及自定义音阶（存在 `scales.txt`）。
+## Notes
 
-### 自定义 voicing
-
-从低到高写级数，比如 `3 7 9 13`、`b7 9 3 13`、`1 4 b7 b3 5`（So What 型）。
-1 3 5 7 9 11 13 会按当前和弦和所选音阶取实际的音（G7 选 altered 时 9 是 b9、13 是 b13）；
-也可以写死 b9 #9 #11 b13 b3 b5 #5 6 b7 2 4。存好后每个和弦都能选，谱里写名字即可：
-`G7 : altered : 4 : guide-3-7-9-13`。
-- 下方：选 MIDI 输入设备并连接，你弹的音会标在键盘上并说明是哪类音。
-
-### 多选音阶和 voicing
-
-每个和弦可以选好几个音阶和 voicing（谱里用逗号分开，比如
-`Dm7 : dorian, aeolian, minor pentatonic : 4 : rootlessA, guide-3-7-9-13`）：
-
-- 中间把选中的音阶一排一排同时列出来（音名 + 级数），点哪一排，键盘就按那个音阶标颜色和级数；
-  voicing 也同时列出，点哪个，键盘上的黑点就显示哪个。
-- 伴奏和 bass 用 ① 那个；右边每个选项旁的“设为伴奏用”可以把它挪到第一。
-- 在界面上选音阶、voicing，改速度、swing，都会自动存回谱文件（谱文件读不进来时不会自动存，免得覆盖）。
-
-改动在下次按播放时生效。
+- [`captures/`](captures/) holds the Bluetooth captures and protocol notes for the EasyPlay 2 Pro (Chinese originals with English translations).
+- The project was first called `jazz-practice`.
