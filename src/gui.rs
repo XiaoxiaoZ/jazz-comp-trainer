@@ -55,6 +55,8 @@ pub struct App {
     midi_ports: Vec<String>,
     midi_sel: usize,
     midi_conn: Option<midir::MidiInputConnection<()>>,
+    /// 蓝牙 MIDI 输入（选择列表最后一项）。
+    ble: Option<crate::ble_midi::BleInput>,
     held: Arc<Mutex<BTreeSet<u8>>>,
     /// 电脑弹出我按的键：MIDI 回调往队列里放消息，`live` 的音频流取出来发声。
     live_queue: audio::LiveQueue,
@@ -125,6 +127,7 @@ impl App {
             midi_ports,
             midi_sel: 0,
             midi_conn: None,
+            ble: None,
             held: Arc::default(),
             live_queue: Arc::default(),
             live: None,
@@ -236,40 +239,54 @@ impl App {
         }
     }
 
-    fn connect_midi(&mut self, ctx: &egui::Context) {
-        self.midi_conn = None;
-        let Ok(input) = midir::MidiInput::new("jazz-comp-trainer-gui") else { return };
-        let ports = input.ports();
-        let Some(port) = ports.get(self.midi_sel) else { return };
+    /// MIDI 消息的统一处理（USB 和蓝牙共用）：记下按住的键，需要时送去发声。
+    fn midi_handler(&self, ctx: &egui::Context) -> impl Fn(&[u8]) + Send + 'static {
         let held = self.held.clone();
         let queue = self.live_queue.clone();
         let ctx = ctx.clone();
-        match input.connect(
-            port,
-            "jazz-comp-trainer-in",
-            move |_, msg, _| {
-                if crate::i18n::monitor() {
-                    if let Some(m) = audio::live_message(msg) {
-                        queue.lock().unwrap().push(m);
-                    }
+        move |msg: &[u8]| {
+            if crate::i18n::monitor() {
+                if let Some(m) = audio::live_message(msg) {
+                    queue.lock().unwrap().push(m);
                 }
-                if msg.len() >= 3 {
-                    let (kind, key, vel) = (msg[0] & 0xF0, msg[1], msg[2]);
-                    let mut h = held.lock().unwrap();
-                    match kind {
-                        0x90 if vel > 0 => {
-                            h.insert(key);
-                        }
-                        0x80 | 0x90 => {
-                            h.remove(&key);
-                        }
-                        _ => {}
+            }
+            if msg.len() >= 3 {
+                let (kind, key, vel) = (msg[0] & 0xF0, msg[1], msg[2]);
+                let mut h = held.lock().unwrap();
+                match kind {
+                    0x90 if vel > 0 => {
+                        h.insert(key);
                     }
-                    ctx.request_repaint();
+                    0x80 | 0x90 => {
+                        h.remove(&key);
+                    }
+                    _ => {}
                 }
-            },
-            (),
-        ) {
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    fn disconnect_midi(&mut self) {
+        self.midi_conn = None;
+        self.ble = None;
+        self.held.lock().unwrap().clear();
+        self.live_queue.lock().unwrap().push([0xB0, 123, 0]); // 全部音符关
+    }
+
+    fn connect_midi(&mut self, ctx: &egui::Context) {
+        self.disconnect_midi();
+        let handler = self.midi_handler(ctx);
+        if self.midi_sel == self.midi_ports.len() {
+            let ctx2 = ctx.clone();
+            self.ble = Some(crate::ble_midi::start(handler, move || ctx2.request_repaint()));
+            self.status = tr!("蓝牙：正在找琴……", "Bluetooth: searching…").into();
+            return;
+        }
+        let Ok(input) = midir::MidiInput::new("jazz-comp-trainer-gui") else { return };
+        let ports = input.ports();
+        let Some(port) = ports.get(self.midi_sel) else { return };
+        match input.connect(port, "jazz-comp-trainer-in", move |_, msg, _| handler(msg), ()) {
             Ok(c) => {
                 self.midi_conn = Some(c);
                 self.status = trf!("已连接 MIDI 输入：{}", "Connected MIDI input: {}", self.midi_ports[self.midi_sel]);
@@ -278,7 +295,25 @@ impl App {
         }
     }
 
-    // ------------------------------------------------------------------ 各区域
+    /// 每帧看一眼蓝牙状态：连上、失败或断开时更新状态栏。
+    fn poll_ble(&mut self) {
+        let Some(ble) = &self.ble else { return };
+        let st = ble.state.lock().unwrap().clone();
+        use crate::ble_midi::BleState::*;
+        match st {
+            Scanning => {}
+            Connected(name) => self.status = trf!("已用蓝牙连接：{name}", "Connected over Bluetooth: {name}"),
+            Failed(e) => {
+                self.status = trf!("蓝牙：{e}", "Bluetooth: {e}");
+                self.ble = None;
+                self.held.lock().unwrap().clear();
+            }
+            Closed => {
+                self.ble = None;
+                self.held.lock().unwrap().clear();
+            }
+        }
+    }
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
@@ -800,21 +835,25 @@ impl App {
     fn bottom_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label(tr!("MIDI 输入", "MIDI input"));
-            let name = self.midi_ports.get(self.midi_sel).cloned().unwrap_or_else(|| tr!("（没有设备）", "(no device)").into());
+            let ble_label = tr!("蓝牙（自动找琴）", "Bluetooth (find keyboard)");
+            self.midi_sel = self.midi_sel.min(self.midi_ports.len());
+            let name = self.midi_ports.get(self.midi_sel).cloned().unwrap_or_else(|| ble_label.into());
             egui::ComboBox::from_id_salt("midi").selected_text(name).show_ui(ui, |ui| {
                 for (k, p) in self.midi_ports.iter().enumerate() {
                     ui.selectable_value(&mut self.midi_sel, k, p);
                 }
+                ui.selectable_value(&mut self.midi_sel, self.midi_ports.len(), ble_label);
             });
             if ui.button(tr!("刷新", "Refresh")).clicked() {
                 self.midi_ports = list_midi_inputs();
             }
-            if self.midi_conn.is_some() {
+            self.poll_ble();
+            if self.midi_conn.is_some() || self.ble.is_some() {
                 if ui.button(tr!("断开", "Disconnect")).clicked() {
-                    self.midi_conn = None;
-                    self.held.lock().unwrap().clear();
+                    self.disconnect_midi();
+                    self.status = tr!("已断开 MIDI 输入", "MIDI input disconnected").into();
                 }
-            } else if !self.midi_ports.is_empty() && ui.button(tr!("连接", "Connect")).clicked() {
+            } else if ui.button(tr!("连接", "Connect")).clicked() {
                 let ctx = ui.ctx().clone();
                 self.connect_midi(&ctx);
             }

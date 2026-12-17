@@ -11,6 +11,7 @@ mod arrange;
 mod audio;
 mod bass;
 mod ble;
+mod ble_midi;
 mod strip;
 mod chart;
 mod gui;
@@ -240,6 +241,32 @@ fn main() {
         Some("ble-guided") => tokio::runtime::Runtime::new()
             .map_err(|e| e.into())
             .and_then(|rt| rt.block_on(ble::listen(None, true))),
+        Some("ble-midi") => {
+            // 测试图形界面用的蓝牙 MIDI 输入：连上后打印收到的消息，按回车退出
+            let input = ble_midi::start(|m| println!("  {m:02X?}"), || {});
+            let watch = std::thread::spawn({
+                let state = input.state.clone();
+                move || {
+                    let mut last = None;
+                    loop {
+                        let s = state.lock().unwrap().clone();
+                        if last.as_ref() != Some(&s) {
+                            println!("[{s:?}]");
+                            last = Some(s.clone());
+                        }
+                        if matches!(s, ble_midi::BleState::Failed(_) | ble_midi::BleState::Closed) {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(200));
+                    }
+                }
+            });
+            let mut line = String::new();
+            let _ = std::io::stdin().read_line(&mut line);
+            input.stop();
+            let _ = watch.join();
+            Ok(())
+        }
         Some("ble-info") => tokio::runtime::Runtime::new()
             .map_err(|e| e.into())
             .and_then(|rt| rt.block_on(ble::device_info())),

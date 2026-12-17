@@ -50,7 +50,7 @@ The interface is available in English and Chinese: the button at the right end o
 - **Center**: the current and next chord; the selected scales, each as a row of note names and degrees (e.g. `1 9 b3 11 5 13 b7`) colored by role; the selected voicings; the lead sheet; the keyboard.
   Keyboard colors: orange = chord tone, blue = tension, red = avoid note, black dot = comping voicing, green outline = a key you are playing.
 - **Right**: pick scales and voicings for the selected chord (each voicing lists its actual notes); add custom voicings (saved in `voicings.txt`) and custom scales (saved in `scales.txt`).
-- **Bottom**: choose and connect a MIDI input device; **Play my keys** plays what you press through the computer (notes and the sustain pedal).
+- **Bottom**: choose and connect a MIDI input device (USB ports, or **Bluetooth** to find a Bluetooth MIDI keyboard such as the EasyPlay without pairing it in Windows first); **Play my keys** plays what you press through the computer (notes and the sustain pedal).
 
 Changes take effect the next time you press play.
 
