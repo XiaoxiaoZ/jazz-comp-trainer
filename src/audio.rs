@@ -226,3 +226,74 @@ pub fn render_wav(
     std::fs::write(path, w)?;
     Ok((total as f64 / sr, peak))
 }
+
+/// 实时监听：把 MIDI 键盘按的键用软件的钢琴音色弹出来。和伴奏用各自的输出流，互不影响。
+/// MIDI 回调把原始消息放进 `queue`，音频回调每块开头取出来送进合成器。
+pub type LiveQueue = Arc<Mutex<Vec<[u8; 3]>>>;
+
+pub struct Live {
+    _stream: cpal::Stream,
+}
+
+/// 只转发这几类消息（通道一律换成钢琴所在的通道 0）：音符开/关、控制器（延音踏板等）。
+pub fn live_message(msg: &[u8]) -> Option<[u8; 3]> {
+    if msg.len() < 3 {
+        return None;
+    }
+    let kind = msg[0] & 0xF0;
+    matches!(kind, 0x80 | 0x90 | 0xB0).then(|| [kind, msg[1] & 0x7F, msg[2] & 0x7F])
+}
+
+pub fn live(sf: &Arc<SoundFont>, queue: LiveQueue) -> Result<Live, Box<dyn Error>> {
+    let host = cpal::default_host();
+    let device = host.default_output_device().ok_or(tr!("没有声音输出设备", "no audio output device"))?;
+    let supported = device.default_output_config()?;
+    if supported.sample_format() != cpal::SampleFormat::F32 {
+        return Err(trf!("声卡默认格式是 {:?}，目前只支持 f32", "the sound card's default format is {:?}; only f32 is supported", supported.sample_format()).into());
+    }
+    let config = supported.config();
+    let channels = config.channels as usize;
+    let mut synth = Synthesizer::new(sf, &SynthesizerSettings::new(config.sample_rate as i32))
+        .map_err(|e| trf!("合成器初始化失败：{e:?}", "synthesizer init failed: {e:?}"))?;
+    synth.process_midi_message(0, 0xC0, PROG_PIANO as i32, 0);
+    synth.process_midi_message(0, 0xB0, 7, 100);
+    queue.lock().unwrap().clear();
+    let (mut left, mut right) = (vec![0.0f32; 4096], vec![0.0f32; 4096]);
+    let stream = device.build_output_stream::<f32, _, _>(
+        config,
+        move |data: &mut [f32], _| {
+            for [kind, d1, d2] in std::mem::take(&mut *queue.lock().unwrap()) {
+                synth.process_midi_message(0, kind as i32, d1 as i32, d2 as i32);
+            }
+            let frames = data.len() / channels;
+            if left.len() < frames {
+                left.resize(frames, 0.0);
+                right.resize(frames, 0.0);
+            }
+            synth.render(&mut left[..frames], &mut right[..frames]);
+            for i in 0..frames {
+                for (c, x) in data[i * channels..(i + 1) * channels].iter_mut().enumerate() {
+                    *x = out(if c % 2 == 0 { left[i] } else { right[i] });
+                }
+            }
+        },
+        |e| eprintln!("{}", trf!("音频出错：{e}", "audio error: {e}")),
+        None,
+    )?;
+    stream.play()?;
+    Ok(Live { _stream: stream })
+}
+
+#[cfg(test)]
+mod live_tests {
+    use super::live_message;
+
+    #[test]
+    fn forwards_notes_and_pedal_on_piano_channel() {
+        assert_eq!(live_message(&[0x9F, 60, 127]), Some([0x90, 60, 127])); // ch16 音符 → ch1
+        assert_eq!(live_message(&[0x80, 60, 0]), Some([0x80, 60, 0]));
+        assert_eq!(live_message(&[0xB0, 64, 127]), Some([0xB0, 64, 127])); // 延音踏板
+        assert_eq!(live_message(&[0xE0, 0, 64]), None); // 弯音不转发
+        assert_eq!(live_message(&[0xF8]), None); // 时钟
+    }
+}

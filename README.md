@@ -17,7 +17,7 @@ It is an original app in the same spirit as play-along tools such as iReal Pro, 
 - **Voicings, picked by you**: root position and inversions, rootless A/B, shells (1-3-7 / 1-7-3), drop 2, and **custom voicings** written as scale degrees. 9ths and 13ths follow the chosen scale, so on G7 altered a 9 becomes b9 and a 13 becomes b13.
 - **Several scales and voicings per chord**: they are shown side by side; you pick which one the keyboard shows, and the first one drives the accompaniment.
 - **Keyboard view**: every note of the current scale is labeled with its degree and colored by role: chord tone, tension, avoid note. The comping voicing is marked with dots. The display switches half a beat before the chord changes.
-- **MIDI input**: connect a MIDI keyboard and see the notes you play on the keyboard view, with their role.
+- **MIDI input**: connect a MIDI keyboard and see the notes you play on the keyboard view, with their role. Tick **Play my keys** to also hear them with the app's piano sound (useful for keyboards without a speaker); the choice is remembered.
 - **Autosave**: choices made in the window (scales, voicings, tempo, swing) are saved back to the chart file.
 
 Sound comes from a built-in SoundFont synthesizer (rustysynth); no DAW or plugin is needed.
@@ -50,7 +50,7 @@ The interface is available in English and Chinese: the button at the right end o
 - **Center**: the current and next chord; the selected scales, each as a row of note names and degrees (e.g. `1 9 b3 11 5 13 b7`) colored by role; the selected voicings; the lead sheet; the keyboard.
   Keyboard colors: orange = chord tone, blue = tension, red = avoid note, black dot = comping voicing, green outline = a key you are playing.
 - **Right**: pick scales and voicings for the selected chord (each voicing lists its actual notes); add custom voicings (saved in `voicings.txt`) and custom scales (saved in `scales.txt`).
-- **Bottom**: choose and connect a MIDI input device.
+- **Bottom**: choose and connect a MIDI input device; **Play my keys** plays what you press through the computer (notes and the sustain pedal).
 
 Changes take effect the next time you press play.
 

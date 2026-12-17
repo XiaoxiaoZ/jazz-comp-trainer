@@ -56,6 +56,9 @@ pub struct App {
     midi_sel: usize,
     midi_conn: Option<midir::MidiInputConnection<()>>,
     held: Arc<Mutex<BTreeSet<u8>>>,
+    /// 电脑弹出我按的键：MIDI 回调往队列里放消息，`live` 的音频流取出来发声。
+    live_queue: audio::LiveQueue,
+    live: Option<audio::Live>,
 }
 
 fn setup_fonts(ctx: &egui::Context) {
@@ -123,6 +126,36 @@ impl App {
             midi_sel: 0,
             midi_conn: None,
             held: Arc::default(),
+            live_queue: Arc::default(),
+            live: None,
+        }
+        .with_monitor()
+    }
+
+    /// 按设置打开或关掉监听发声。打不开（没音色库、没声卡）就关掉开关并显示原因。
+    fn with_monitor(mut self) -> Self {
+        self.sync_monitor();
+        self
+    }
+
+    fn sync_monitor(&mut self) {
+        if !crate::i18n::monitor() {
+            self.live = None;
+            return;
+        }
+        if self.live.is_some() {
+            return;
+        }
+        let res = match &self.sf {
+            Ok(sf) => audio::live(sf, self.live_queue.clone()).map_err(|e| e.to_string()),
+            Err(e) => Err(e.clone()),
+        };
+        match res {
+            Ok(l) => self.live = Some(l),
+            Err(e) => {
+                crate::i18n::set_monitor(false);
+                self.status = trf!("电脑发声打不开：{e}", "Cannot play your keys: {e}");
+            }
         }
     }
 
@@ -209,11 +242,17 @@ impl App {
         let ports = input.ports();
         let Some(port) = ports.get(self.midi_sel) else { return };
         let held = self.held.clone();
+        let queue = self.live_queue.clone();
         let ctx = ctx.clone();
         match input.connect(
             port,
             "jazz-comp-trainer-in",
             move |_, msg, _| {
+                if crate::i18n::monitor() {
+                    if let Some(m) = audio::live_message(msg) {
+                        queue.lock().unwrap().push(m);
+                    }
+                }
                 if msg.len() >= 3 {
                     let (kind, key, vel) = (msg[0] & 0xF0, msg[1], msg[2]);
                     let mut h = held.lock().unwrap();
@@ -778,6 +817,21 @@ impl App {
             } else if !self.midi_ports.is_empty() && ui.button(tr!("连接", "Connect")).clicked() {
                 let ctx = ui.ctx().clone();
                 self.connect_midi(&ctx);
+            }
+            let mut on = crate::i18n::monitor();
+            if ui
+                .checkbox(&mut on, tr!("电脑弹出我按的键", "Play my keys"))
+                .on_hover_text(tr!(
+                    "用软件的钢琴音色弹出 MIDI 键盘按的键，和伴奏从同一个音箱出声。琴自带喇叭的话可以关掉。",
+                    "Plays the keys you press on the MIDI keyboard with the app's piano sound, through the same speakers as the band. Turn it off if your keyboard has its own speaker."
+                ))
+                .changed()
+            {
+                crate::i18n::set_monitor(on);
+                self.sync_monitor();
+                if let Err(e) = crate::i18n::save() {
+                    self.status = trf!("设置没存上：{e}", "Could not save settings: {e}");
+                }
             }
             ui.separator();
             if let Err(e) = &self.sf {
